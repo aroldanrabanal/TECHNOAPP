@@ -68,5 +68,7 @@ export async function getEventById(id: string): Promise<EventItem | null> {
     return null;
   }
 
-  return mapEventDoc(doc.data());
+  const data = doc.data();
+
+  return data ? mapEventDoc(data) : null;
 }
