@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { EventStyleBadge } from "@/components/event-style-badge";
+import { InterestButton } from "@/components/interest-button";
 import { getEventById } from "@/lib/db/events";
 
 interface EventDetailPageProps {
@@ -40,6 +41,11 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
         </p>
         <EventStyleBadge style={event.aiTechnoStyle} />
       </header>
+
+      <InterestButton
+        eventId={event.id}
+        initialInterestedCount={event.interestedCount ?? 0}
+      />
 
       <section className="rounded-xl border p-4">
         <h2 className="mb-2 text-sm font-semibold uppercase text-muted-foreground">

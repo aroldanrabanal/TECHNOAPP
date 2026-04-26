@@ -33,6 +33,10 @@ export function EventCard({ event }: EventCardProps) {
         {event.description}
       </p>
 
+      <p className="mt-3 text-sm font-medium">
+        {event.interestedCount ?? 0} interesados
+      </p>
+
       <div className="mt-4 flex gap-3">
         <Link
           href={`/events/${event.id}`}

@@ -1,8 +1,140 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
 
-export async function POST() {
-  return NextResponse.json({
-    ok: true,
-    message: "Attendees endpoint placeholder. Build in social step.",
-  });
+import {
+  getEventInterestSummary,
+  setEventInterest,
+} from "@/lib/db/attendees";
+import { adminAuth } from "@/lib/firebase/admin";
+
+const attendeeRequestSchema = z.object({
+  eventId: z.string().trim().min(1),
+  interested: z.boolean().optional(),
+});
+
+function getBearerToken(request: NextRequest) {
+  const authorization = request.headers.get("authorization");
+
+  if (!authorization?.startsWith("Bearer ")) {
+    return null;
+  }
+
+  return authorization.slice("Bearer ".length).trim();
+}
+
+export async function POST(request: NextRequest) {
+  const token = getBearerToken(request);
+
+  if (!token) {
+    return NextResponse.json(
+      { ok: false, message: "Inicia sesion para marcar interes." },
+      { status: 401 }
+    );
+  }
+
+  let bodyPayload: unknown;
+
+  try {
+    bodyPayload = await request.json();
+  } catch {
+    return NextResponse.json(
+      { ok: false, message: "Solicitud invalida." },
+      { status: 400 }
+    );
+  }
+
+  const body = attendeeRequestSchema.safeParse(bodyPayload);
+
+  if (!body.success) {
+    return NextResponse.json(
+      { ok: false, message: "Solicitud invalida." },
+      { status: 400 }
+    );
+  }
+
+  let decodedToken;
+
+  try {
+    decodedToken = await adminAuth.verifyIdToken(token);
+  } catch {
+    return NextResponse.json(
+      { ok: false, message: "Sesion invalida." },
+      { status: 401 }
+    );
+  }
+
+  try {
+    const interested = body.data.interested ?? true;
+    const summary = await setEventInterest({
+      eventId: body.data.eventId,
+      userId: decodedToken.uid,
+      interested,
+      profile: {
+        displayName: decodedToken.name,
+        email: decodedToken.email,
+        photoURL: decodedToken.picture,
+      },
+    });
+
+    if (!summary) {
+      return NextResponse.json(
+        { ok: false, message: "Evento no encontrado." },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({ ok: true, attendee: summary });
+  } catch (error) {
+    console.error("Error saving attendee interest:", error);
+
+    return NextResponse.json(
+      { ok: false, message: "No se pudo guardar tu interes." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function GET(request: NextRequest) {
+  const eventId = request.nextUrl.searchParams.get("eventId")?.trim();
+
+  if (!eventId) {
+    return NextResponse.json(
+      { ok: false, message: "Falta eventId." },
+      { status: 400 }
+    );
+  }
+
+  const token = getBearerToken(request);
+  let userId: string | undefined;
+
+  if (token) {
+    try {
+      userId = (await adminAuth.verifyIdToken(token)).uid;
+    } catch {
+      return NextResponse.json(
+        { ok: false, message: "Sesion invalida." },
+        { status: 401 }
+      );
+    }
+  }
+
+  try {
+    const summary = await getEventInterestSummary(eventId, userId);
+
+    if (!summary) {
+      return NextResponse.json(
+        { ok: false, message: "Evento no encontrado." },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({ ok: true, attendee: summary });
+  } catch (error) {
+    console.error("Error loading attendee interest:", error);
+
+    return NextResponse.json(
+      { ok: false, message: "No se pudo cargar el interes." },
+      { status: 500 }
+    );
+  }
 }
