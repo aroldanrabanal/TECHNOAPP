@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 
 import { EventStyleBadge } from "@/components/event-style-badge";
 import { InterestButton } from "@/components/interest-button";
@@ -10,6 +11,8 @@ interface EventDetailPageProps {
 }
 
 export default async function EventDetailPage({ params }: EventDetailPageProps) {
+  await connection();
+
   const { id } = await params;
   const event = await getEventById(id);
 

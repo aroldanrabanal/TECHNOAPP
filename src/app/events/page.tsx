@@ -1,9 +1,12 @@
 import Link from "next/link";
+import { connection } from "next/server";
 
 import { EventCard } from "@/components/event-card";
 import { getUpcomingEvents } from "@/lib/db/events";
 
 export default async function EventsPage() {
+  await connection();
+
   const events = await getUpcomingEvents(100);
 
   return (
