@@ -113,14 +113,16 @@ export function InterestButton({
 
   if (!loading && !user) {
     return (
-      <div className="rounded-xl border p-4">
-        <p className="text-sm font-medium">{interestedCount} interesados</p>
-        <p className="mt-1 text-sm text-muted-foreground">
+      <div className="neon-panel rounded-[1.75rem] p-5 sm:p-6">
+        <p className="font-mono text-xs font-bold uppercase tracking-[0.25em] text-fuchsia-100">
+          {interestedCount} interesados
+        </p>
+        <p className="mt-2 text-sm text-muted-foreground">
           Inicia sesion para marcar este evento.
         </p>
         <Link
           href="/login"
-          className="mt-3 inline-flex rounded-md border px-3 py-1.5 text-sm"
+          className="mt-4 inline-flex w-full justify-center rounded-full border border-cyan-300/40 bg-cyan-300/10 px-4 py-2 text-xs font-bold uppercase tracking-[0.22em] text-cyan-100 transition hover:bg-cyan-300/20 sm:w-auto"
         >
           Me interesa
         </Link>
@@ -129,15 +131,21 @@ export function InterestButton({
   }
 
   return (
-    <div className="rounded-xl border p-4">
+    <div className="neon-panel rounded-[1.75rem] p-5 sm:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm font-medium">{interestedCount} interesados</p>
+          <p className="font-mono text-xs font-bold uppercase tracking-[0.25em] text-fuchsia-100">
+            {interestedCount} interesados
+          </p>
           <p className="text-sm text-muted-foreground">
             Guarda el evento y muestra tu interes a otros usuarios.
           </p>
         </div>
-        <Button onClick={handleToggle} disabled={loading || isPending}>
+        <Button
+          className="rounded-full bg-primary px-5 py-3 font-bold uppercase tracking-[0.18em] text-primary-foreground shadow-[0_0_24px_oklch(0.78_0.22_329_/_38%)]"
+          onClick={handleToggle}
+          disabled={loading || isPending}
+        >
           <Heart
             className={interested ? "fill-current" : undefined}
             aria-hidden="true"
