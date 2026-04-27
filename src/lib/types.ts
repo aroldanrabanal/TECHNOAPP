@@ -17,6 +17,7 @@ export interface EventItem {
   djs: string[];
   aiTechnoStyle?: string;
   raLink: string;
+  interestedCount?: number;
   createdAt?: string;
 }
 

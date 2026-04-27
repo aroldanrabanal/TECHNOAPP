@@ -14,6 +14,8 @@ function mapEventDoc(data: FirebaseFirestore.DocumentData): EventItem {
       : [],
     aiTechnoStyle: data.aiTechnoStyle ? String(data.aiTechnoStyle) : undefined,
     raLink: String(data.raLink ?? ""),
+    interestedCount:
+      typeof data.interestedCount === "number" ? data.interestedCount : 0,
     createdAt: data.createdAt?.toDate
       ? data.createdAt.toDate().toISOString()
       : undefined,
@@ -64,9 +66,11 @@ export async function getUpcomingEvents(limitCount = 100): Promise<EventItem[]> 
 export async function getEventById(id: string): Promise<EventItem | null> {
   const doc = await adminDb.collection("events").doc(id).get();
 
-  if (!doc.exists) {
+  const data = doc.data();
+
+  if (!doc.exists || !data) {
     return null;
   }
 
-  return mapEventDoc(doc.data());
+  return mapEventDoc(data);
 }
