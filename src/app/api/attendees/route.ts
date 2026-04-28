@@ -7,6 +7,9 @@ import {
 } from "@/lib/db/attendees";
 import { adminAuth } from "@/lib/firebase/admin";
 
+export const dynamic = "force-static";
+export const revalidate = 3600;
+
 const attendeeRequestSchema = z.object({
   eventId: z.string().trim().min(1),
   interested: z.boolean().optional(),

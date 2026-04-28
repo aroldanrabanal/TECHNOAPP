@@ -1,4 +1,5 @@
 import type { EventItem } from "@/lib/types";
+import { getVenueDisplayName, toVenueSlug } from "@/lib/venues/normalization";
 
 const RA_GRAPHQL_URL = "https://ra.co/graphql";
 const RA_USER_AGENT =
@@ -23,6 +24,9 @@ query GetEventListings($filters: FilterInputDtoInput, $pageSize: Int, $page: Int
         title
         date
         contentUrl
+        images {
+          filename
+        }
         venue {
           name
         }
@@ -56,6 +60,7 @@ interface EventListingsQueryData {
         title: string;
         date: string;
         contentUrl: string;
+        images?: Array<{ filename?: string | null }> | null;
         venue?: { name?: string | null } | null;
         artists?: Array<{ name?: string | null }> | null;
       };
@@ -131,14 +136,17 @@ export async function scrapePragueEventsFromRA(): Promise<EventItem[]> {
       .map((artist) => artist.name?.trim())
       .filter((name): name is string => Boolean(name));
 
-    const venue = event.venue?.name?.trim() ?? "";
+    const venue = getVenueDisplayName(event.venue?.name ?? "");
     const eventDate = event.date || listingDate;
+    const imageUrl = event.images?.[0]?.filename?.trim();
 
     return {
       id: event.id,
       title: event.title,
       date: eventDate,
       venue,
+      venueSlug: toVenueSlug(venue),
+      imageUrl: imageUrl || undefined,
       // Event description is not exposed in this listing query.
       description: `${event.title} at ${venue}`.trim(),
       djs,

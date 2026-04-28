@@ -9,10 +9,18 @@ export function EventStyleBadge({ style, className }: EventStyleBadgeProps) {
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-xs font-bold uppercase tracking-[0.18em]",
-        "border-fuchsia-300/35 bg-fuchsia-300/10 text-fuchsia-100 shadow-[0_0_18px_oklch(0.78_0.22_329_/_22%)]",
+        "inline-flex shrink-0 items-center px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.2em]",
+        "rounded-sm",
         className
       )}
+      style={{
+        fontFamily: "var(--font-orbitron)",
+        color: "#ff00aa",
+        background: "rgba(255,0,170,0.1)",
+        border: "1px solid rgba(255,0,170,0.3)",
+        boxShadow: "0 0 12px rgba(255,0,170,0.15)",
+        clipPath: "polygon(6px 0%, 100% 0%, calc(100% - 6px) 100%, 0% 100%)",
+      }}
     >
       {style?.trim() || "Unknown Techno"}
     </span>

@@ -1,0 +1,940 @@
+# CURSOR PROMPT MAESTRO — TECHNOAPP FULL REDESIGN
+## Mejora completa de toda la aplicación cyberpunk techno
+
+---
+
+## REGLAS GENERALES (aplican a TODO)
+
+- Stack: Next.js 15 App Router, Tailwind CSS, anime.js v4, Firebase Auth, Firestore
+- Estética: **cyberpunk dark rave** — fondo `#030314`, cyan `#00e5ff`, magenta `#ff00aa`, violet `#7b00ff`, matrix `#00ff41`
+- Tipografía display: `var(--font-orbitron)` | Tipografía mono: `font-mono`
+- **Nunca toques**: `src/lib/db/*`, `src/lib/firebase/*`, `src/lib/ra/*`, `src/app/api/*`, `src/lib/types.ts`
+- **Solo el layer de presentación**: componentes, páginas, CSS, hooks de UI
+- Imports siempre con `@/` — nunca rutas relativas
+- TypeScript strict — sin `any`
+- anime.js v4: importar `animate`, `stagger`, `createTimeline` desde `'animejs'`
+
+---
+
+## PASO 1 — CREAR ARCHIVOS BASE (hacer primero, el resto depende de esto)
+
+### `src/lib/design-tokens.ts` — Fuente única de verdad
+
+```typescript
+export const tokens = {
+  colors: {
+    cyan:       '#00e5ff',
+    magenta:    '#ff00aa',
+    violet:     '#7b00ff',
+    matrix:     '#00ff41',
+    bg:         '#030314',
+    surface:    '#08081f',
+    surfaceAlt: '#0d0d30',
+    border:     'rgba(0,229,255,0.12)',
+    borderHover:'rgba(0,229,255,0.28)',
+    textPrimary:'#ffffff',
+    textMuted:  'rgba(255,255,255,0.4)',
+    textCyan:   'rgba(0,229,255,0.7)',
+  },
+  glow: {
+    cyan:    '0 0 20px rgba(0,229,255,0.35)',
+    magenta: '0 0 20px rgba(255,0,170,0.35)',
+    violet:  '0 0 20px rgba(123,0,255,0.35)',
+    matrix:  '0 0 20px rgba(0,255,65,0.35)',
+  },
+  timing: {
+    instant:  150,
+    fast:     250,
+    normal:   400,
+    slow:     650,
+    entrance: 800,
+  },
+  easing: {
+    snap:    'outExpo',
+    elastic: 'outElastic(1, 0.5)',
+    smooth:  'outCubic',
+    bounce:  'outBack(1.4)',
+  },
+} as const;
+```
+
+---
+
+### `src/lib/animations.ts` — Sistema centralizado de animaciones
+
+```typescript
+import { animate, stagger, createTimeline } from 'animejs';
+
+const prefersReduced =
+  typeof window !== 'undefined' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ENTRADAS
+export function fadeUp(el: Element | Element[], delay = 0) {
+  if (prefersReduced) return animate(el, { opacity: [0, 1], duration: 200, delay });
+  return animate(el, {
+    opacity: [0, 1], translateY: [28, 0],
+    duration: 700, delay, ease: 'outExpo',
+  });
+}
+
+export function staggerFadeUp(els: NodeListOf<Element> | Element[], startDelay = 0) {
+  if (prefersReduced) return animate(els, { opacity: [0, 1], duration: 200 });
+  return animate(els, {
+    opacity: [0, 1], translateY: [36, 0], scale: [0.97, 1],
+    duration: 650, delay: stagger(80, { start: startDelay }), ease: 'outExpo',
+  });
+}
+
+export function scanReveal(el: Element, delay = 0) {
+  if (prefersReduced) return animate(el, { opacity: [0, 1], duration: 300, delay });
+  return animate(el, {
+    clipPath: ['inset(0 100% 0 0)', 'inset(0 0% 0 0)'],
+    opacity: [0.6, 1], duration: 800, delay, ease: 'outQuart',
+  });
+}
+
+// MICRO-INTERACCIONES
+export function hoverLift(el: Element) {
+  return animate(el, { translateY: -8, scale: 1.015, duration: 250, ease: 'outCubic' });
+}
+export function hoverReset(el: Element) {
+  return animate(el, { translateY: 0, scale: 1, duration: 350, ease: 'outElastic(1, 0.5)' });
+}
+export function clickPulse(el: Element) {
+  return animate(el, { scale: [1, 0.92, 1.06, 1], duration: 380, ease: 'outElastic(1, 0.5)' });
+}
+export function glitchShake(el: Element) {
+  el.classList.add('is-glitching');
+  const anim = animate(el, {
+    translateX: [0, -4, 4, -3, 3, -1, 1, 0],
+    skewX: [0, -1.5, 1.5, -0.5, 0],
+    duration: 300, ease: 'linear',
+  });
+  setTimeout(() => el.classList.remove('is-glitching'), 320);
+  return anim;
+}
+export function neonFlicker(el: Element) {
+  return animate(el, {
+    opacity: [1, 0.6, 1, 0.8, 1, 0.9, 1],
+    duration: 200, ease: 'linear',
+  });
+}
+
+// COMPOSICIONES DE PÁGINA
+export function pageEntrance(refs: {
+  header?: Element | null;
+  filterBar?: Element | null;
+  grid?: NodeListOf<Element> | null;
+}) {
+  const tl = createTimeline({ ease: 'outExpo' });
+  if (refs.header)
+    tl.add(refs.header, { opacity: [0,1], translateY: [-16,0], duration: 600 }, 0);
+  if (refs.filterBar)
+    tl.add(refs.filterBar, { opacity: [0,1], translateX: [-12,0], duration: 500 }, 150);
+  if (refs.grid)
+    tl.add(refs.grid, {
+      opacity: [0,1], translateY: [32,0], scale: [0.96,1],
+      duration: 600, delay: stagger(70),
+    }, 280);
+  return tl;
+}
+```
+
+---
+
+### `src/hooks/use-animate-on-scroll.ts`
+
+```typescript
+import { useEffect, useRef } from 'react';
+import { staggerFadeUp } from '@/lib/animations';
+
+export function useAnimateOnScroll(selector = '[data-animate]') {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          const targets = el.querySelectorAll(selector);
+          if (targets.length) staggerFadeUp(targets);
+          else import('@/lib/animations').then(m => m.fadeUp(el));
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.08, rootMargin: '0px 0px -40px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [selector]);
+  return ref;
+}
+```
+
+---
+
+## PASO 2 — CSS GLOBAL COMPLETO
+
+### `src/app/globals.css` — Reemplazar completamente
+
+```css
+@import "tailwindcss";
+
+/* ─── FONTS ──────────────────────────────── */
+/* Orbitron se carga desde next/font en layout.tsx */
+
+/* ─── RESET & BASE ───────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; color-scheme: dark; }
+body {
+  background: #030314;
+  color: #fff;
+  font-family: var(--font-sans, ui-sans-serif);
+  -webkit-font-smoothing: antialiased;
+  cursor: none;           /* cursor personalizado */
+  overflow-x: hidden;
+}
+
+/* ─── SCROLLBAR ──────────────────────────── */
+::-webkit-scrollbar { width: 3px; }
+::-webkit-scrollbar-track { background: #030314; }
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #00e5ff, #7b00ff);
+  border-radius: 2px;
+}
+
+/* ─── FOCUS ──────────────────────────────── */
+*:focus-visible {
+  outline: 1px solid #00e5ff;
+  outline-offset: 3px;
+  box-shadow: 0 0 14px rgba(0,229,255,0.45);
+}
+
+/* ─── NEON PANEL ─────────────────────────── */
+.neon-panel {
+  background: rgba(8,8,31,0.72);
+  backdrop-filter: blur(18px) saturate(1.5);
+  border: 1px solid rgba(0,229,255,0.1);
+  box-shadow:
+    0 0 0 1px rgba(0,229,255,0.04),
+    0 8px 32px rgba(0,0,0,0.6),
+    inset 0 1px 0 rgba(0,229,255,0.07);
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+.neon-panel:hover {
+  border-color: rgba(0,229,255,0.2);
+  box-shadow:
+    0 0 0 1px rgba(0,229,255,0.08),
+    0 12px 48px rgba(0,0,0,0.7),
+    0 0 28px rgba(0,229,255,0.05),
+    inset 0 1px 0 rgba(0,229,255,0.1);
+}
+
+/* ─── CORNER ACCENT ──────────────────────── */
+.corner-accent { position: relative; }
+.corner-accent::before,
+.corner-accent::after {
+  content: '';
+  position: absolute;
+  width: 14px; height: 14px;
+  border-style: solid;
+  border-color: rgba(0,229,255,0.5);
+  pointer-events: none;
+}
+.corner-accent::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+.corner-accent::after  { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+
+/* ─── CYBER BUTTON ───────────────────────── */
+.cyber-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.5rem 1.25rem;
+  font-family: var(--font-orbitron);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #00e5ff;
+  background: transparent;
+  border: 1px solid rgba(0,229,255,0.3);
+  box-shadow: 0 0 10px rgba(0,229,255,0.1), inset 0 0 10px rgba(0,229,255,0.03);
+  clip-path: polygon(10px 0%, 100% 0%, calc(100% - 10px) 100%, 0% 100%);
+  transition: background 0.2s, box-shadow 0.2s, color 0.2s, border-color 0.2s;
+  overflow: hidden;
+  cursor: none;
+}
+.cyber-btn::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(0,229,255,0.1) 0%, transparent 60%);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.cyber-btn:hover::before { opacity: 1; }
+.cyber-btn:hover {
+  background: rgba(0,229,255,0.07);
+  border-color: rgba(0,229,255,0.55);
+  box-shadow: 0 0 22px rgba(0,229,255,0.22), inset 0 0 16px rgba(0,229,255,0.05);
+  color: #fff;
+}
+.cyber-btn:active { transform: scale(0.96); }
+.cyber-btn:disabled { opacity: 0.35; pointer-events: none; }
+
+.cyber-btn-primary {
+  color: #030314;
+  background: #00e5ff;
+  border-color: #00e5ff;
+  box-shadow: 0 0 24px rgba(0,229,255,0.5), inset 0 1px 0 rgba(255,255,255,0.25);
+}
+.cyber-btn-primary:hover {
+  background: #33eeff;
+  box-shadow: 0 0 36px rgba(0,229,255,0.65);
+  color: #030314;
+}
+
+/* ─── HUD BADGES ─────────────────────────── */
+.hud-badge {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  font-family: var(--font-orbitron);
+  font-size: 0.58rem; font-weight: 700;
+  letter-spacing: 0.18em; text-transform: uppercase;
+  border-radius: 2px;
+}
+.hud-badge-cyan    { color:#00e5ff; background:rgba(0,229,255,0.07); border:1px solid rgba(0,229,255,0.22); }
+.hud-badge-magenta { color:#ff00aa; background:rgba(255,0,170,0.07); border:1px solid rgba(255,0,170,0.22); }
+.hud-badge-matrix  { color:#00ff41; background:rgba(0,255,65,0.07);  border:1px solid rgba(0,255,65,0.22);  }
+
+/* ─── NEON TEXT ──────────────────────────── */
+.neon-text {
+  color: #00e5ff; position: relative;
+  text-shadow: 0 0 10px rgba(0,229,255,0.8), 0 0 30px rgba(0,229,255,0.35), 0 0 60px rgba(0,229,255,0.15);
+}
+.neon-text-magenta {
+  color: #ff00aa; position: relative;
+  text-shadow: 0 0 10px rgba(255,0,170,0.8), 0 0 30px rgba(255,0,170,0.35), 0 0 60px rgba(255,0,170,0.15);
+}
+
+/* RGB Split glitch */
+.neon-text[data-text]::before,
+.neon-text[data-text]::after {
+  content: attr(data-text);
+  position: absolute; left: 0; top: 0; width: 100%;
+  opacity: 0; transition: opacity 0.1s;
+}
+.neon-text[data-text]::before {
+  color: #ff00aa;
+  clip-path: polygon(0 30%, 100% 30%, 100% 50%, 0 50%);
+  transform: translateX(-2px);
+}
+.neon-text[data-text]::after {
+  color: #00ff41;
+  clip-path: polygon(0 55%, 100% 55%, 100% 72%, 0 72%);
+  transform: translateX(2px);
+}
+.is-glitching.neon-text[data-text]::before,
+.is-glitching.neon-text[data-text]::after { opacity: 0.75; }
+
+/* ─── CARD HOVER BORDER ──────────────────── */
+.card-glow-border { position: relative; }
+.card-glow-border::before {
+  content: '';
+  position: absolute; inset: -1px;
+  border-radius: inherit;
+  background: linear-gradient(135deg, rgba(0,229,255,0.18), transparent 45%, rgba(255,0,170,0.12));
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none; z-index: -1;
+}
+.card-glow-border:hover::before { opacity: 1; }
+
+/* ─── SKELETON PULSE ─────────────────────── */
+@keyframes skeletonPulse {
+  0%, 100% { opacity: 0.4; }
+  50%       { opacity: 0.8; }
+}
+.skeleton { animation: skeletonPulse 1.6s ease-in-out infinite; }
+
+/* ─── PAGE ENTRANCE ──────────────────────── */
+@keyframes pageIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.page-enter { animation: pageIn 0.5s cubic-bezier(0.16,1,0.3,1) forwards; }
+
+/* ─── INPUT CYBERPUNK ────────────────────── */
+input[type="text"],
+input[type="email"],
+input[type="password"] {
+  background: rgba(8,8,31,0.8);
+  border: 1px solid rgba(0,229,255,0.2);
+  color: #fff;
+  font-family: var(--font-orbitron);
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  border-radius: 6px;
+  padding: 0.6rem 1rem;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  width: 100%;
+}
+input:focus {
+  border-color: rgba(0,229,255,0.5);
+  box-shadow: 0 0 16px rgba(0,229,255,0.2);
+}
+input::placeholder { color: rgba(0,229,255,0.3); letter-spacing: 0.1em; }
+
+/* ─── SELECT / POPOVER SHADCN OVERRIDE ───── */
+[data-radix-select-content],
+[data-radix-popover-content] {
+  background: #08081f !important;
+  border: 1px solid rgba(0,229,255,0.2) !important;
+}
+```
+
+---
+
+## PASO 3 — LAYOUT PRINCIPAL
+
+### `src/app/layout.tsx` — Añadir CyberCursor + estructura
+
+```tsx
+import type { Metadata } from 'next';
+import { Orbitron } from 'next/font/google';
+import { CyberBackground } from '@/components/cyber-background';
+import { CyberCursor } from '@/components/cyber-cursor';
+import './globals.css';
+
+const orbitron = Orbitron({
+  subsets: ['latin'],
+  variable: '--font-orbitron',
+  display: 'swap',
+});
+
+export const metadata: Metadata = {
+  title: 'TECHNOAPP — Prague Underground',
+  description: 'Eventos de techno en Praga',
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="es" className={orbitron.variable}>
+      <body>
+        <CyberBackground />
+        <CyberCursor />
+        <div className="relative z-10">
+          {children}
+        </div>
+      </body>
+    </html>
+  );
+}
+```
+
+---
+
+## PASO 4 — COMPONENTES NUEVOS A CREAR
+
+### `src/components/cyber-cursor.tsx`
+
+```tsx
+'use client';
+import { useEffect, useRef } from 'react';
+
+export function CyberCursor() {
+  const dotRef  = useRef<HTMLDivElement>(null);
+  const ringRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let mx = 0, my = 0, rx = 0, ry = 0, raf = 0;
+
+    const onMove = (e: MouseEvent) => {
+      mx = e.clientX; my = e.clientY;
+      if (dotRef.current)
+        dotRef.current.style.transform = `translate(${mx - 4}px, ${my - 4}px)`;
+    };
+
+    const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+    const tick = () => {
+      rx = lerp(rx, mx, 0.11);
+      ry = lerp(ry, my, 0.11);
+      if (ringRef.current)
+        ringRef.current.style.transform = `translate(${rx - 16}px, ${ry - 16}px)`;
+      raf = requestAnimationFrame(tick);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    tick();
+    return () => { window.removeEventListener('mousemove', onMove); cancelAnimationFrame(raf); };
+  }, []);
+
+  return (
+    <>
+      <div
+        ref={dotRef}
+        className="pointer-events-none fixed top-0 left-0 z-[9999] h-2 w-2 rounded-full"
+        style={{ background: '#00e5ff', boxShadow: '0 0 8px #00e5ff, 0 0 16px #00e5ff66' }}
+      />
+      <div
+        ref={ringRef}
+        className="pointer-events-none fixed top-0 left-0 z-[9998] h-8 w-8 rounded-full border"
+        style={{ borderColor: 'rgba(0,229,255,0.45)', mixBlendMode: 'screen',
+                 transition: 'border-color 0.15s ease' }}
+      />
+    </>
+  );
+}
+```
+
+---
+
+### `src/components/neon-divider.tsx`
+
+```tsx
+'use client';
+import { useEffect, useRef } from 'react';
+import { animate } from 'animejs';
+
+interface Props { color?: 'cyan' | 'magenta'; className?: string; }
+
+export function NeonDivider({ color = 'cyan', className }: Props) {
+  const ref = useRef<HTMLDivElement>(null);
+  const c = color === 'cyan' ? '#00e5ff' : '#ff00aa';
+
+  useEffect(() => {
+    if (!ref.current) return;
+    animate(ref.current, { scaleX: [0, 1], opacity: [0, 1], duration: 900, ease: 'outExpo' });
+  }, []);
+
+  return (
+    <div ref={ref} className={`h-px w-full origin-left ${className ?? ''}`}
+      style={{ background: `linear-gradient(90deg, ${c}, transparent)`,
+               boxShadow: `0 0 10px ${c}55`, transform: 'scaleX(0)', opacity: 0 }} />
+  );
+}
+```
+
+---
+
+### `src/components/event-card-skeleton.tsx`
+
+```tsx
+export function EventCardSkeleton() {
+  return (
+    <div className="neon-panel rounded-[1.75rem] p-5">
+      <div className="mb-4 h-44 rounded-2xl bg-[#0d0d30] skeleton" />
+      <div className="space-y-2.5">
+        <div className="h-5 w-3/4 rounded bg-[#0d0d30] skeleton" style={{ animationDelay: '0.1s' }} />
+        <div className="h-3 w-1/2 rounded bg-[#0a0a28] skeleton" style={{ animationDelay: '0.2s' }} />
+      </div>
+      <div className="mt-4 h-10 rounded bg-[#0a0a28] skeleton" style={{ animationDelay: '0.15s' }} />
+      <div className="mt-5 flex gap-2">
+        <div className="h-10 flex-1 rounded bg-[#0d0d30] skeleton" style={{ animationDelay: '0.25s' }} />
+        <div className="h-10 flex-1 rounded bg-[#0d0d30] skeleton" style={{ animationDelay: '0.3s' }} />
+      </div>
+    </div>
+  );
+}
+```
+
+---
+
+### `src/components/live-badge.tsx`
+
+```tsx
+export function LiveBadge() {
+  return (
+    <span className="hud-badge hud-badge-matrix">
+      <span className="h-1.5 w-1.5 rounded-full bg-[#00ff41] animate-ping" />
+      LIVE
+    </span>
+  );
+}
+```
+
+---
+
+## PASO 5 — REFINAR COMPONENTES EXISTENTES
+
+### `src/components/event-card.tsx`
+
+Cambios:
+1. Importar `hoverLift`, `hoverReset`, `clickPulse` desde `@/lib/animations`
+2. Reemplazar `animate` inline por esas funciones
+3. Añadir skeleton de imagen con `useState(false)` para `imgLoaded`
+4. Añadir badge de fecha flotante sobre la imagen
+5. Añadir clase `card-glow-border` al `<article>`
+6. Reemplazar `<img>` por `<Image>` de `next/image` con `fill` y `sizes`
+7. El badge de interesados cambia a `hud-badge hud-badge-magenta`
+
+```tsx
+// Estructura de imagen mejorada:
+<div className="relative mb-4 h-44 overflow-hidden rounded-2xl border border-[#00e5ff15] bg-[#040416]">
+  {!imgLoaded && <div className="absolute inset-0 skeleton bg-[#0d0d30]" />}
+  <Image
+    src={event.imageUrl} alt={event.title} fill
+    className={`object-cover transition-all duration-500 group-hover:scale-[1.06] ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
+    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 360px"
+    onLoad={() => setImgLoaded(true)}
+    loading="lazy"
+  />
+  {/* Gradient overlay */}
+  <div className="absolute inset-0 bg-gradient-to-t from-[#030314cc] via-transparent to-transparent pointer-events-none" />
+  {/* Scanlines */}
+  <div className="absolute inset-0 pointer-events-none"
+    style={{ backgroundImage: 'repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0,229,255,0.02) 3px, rgba(0,229,255,0.02) 4px)' }} />
+  {/* Fecha flotante */}
+  <div className="absolute top-3 left-3">
+    <span className="hud-badge hud-badge-cyan">{formattedDate}</span>
+  </div>
+</div>
+```
+
+---
+
+### `src/components/events-grid.tsx`
+
+Cambios:
+1. Importar `staggerFadeUp` desde `@/lib/animations`
+2. Re-animar cuando cambia `events` (dep array)
+3. Reset de opacidad antes de re-animar
+
+```tsx
+useEffect(() => {
+  const el = gridRef.current;
+  if (!el) return;
+  const cards = el.querySelectorAll('article');
+  cards.forEach(c => { (c as HTMLElement).style.opacity = '0'; });
+  const raf = requestAnimationFrame(() => { staggerFadeUp(cards, 80); });
+  return () => cancelAnimationFrame(raf);
+}, [events]);
+```
+
+---
+
+### `src/components/filter-bar.tsx`
+
+Cambios:
+1. Añadir contador de filtros activos en el botón mobile
+2. Añadir `activeFiltersCount` badge encima del trigger
+3. Suavizar transición cuando se aplican filtros
+
+```tsx
+const activeFiltersCount = [selectedVenue, selectedStyle, selectedDate, selectedFrom]
+  .filter(Boolean).length;
+
+// En DrawerTrigger:
+<DrawerTrigger className="cyber-btn w-full justify-center relative">
+  <Filter className="size-4" />
+  Filtros
+  {activeFiltersCount > 0 && (
+    <span className="absolute -top-2 -right-2 h-5 w-5 rounded-full bg-[#ff00aa] flex items-center justify-center text-[10px] font-bold text-white animate-pulse" style={{ fontFamily: 'var(--font-orbitron)' }}>
+      {activeFiltersCount}
+    </span>
+  )}
+</DrawerTrigger>
+```
+
+---
+
+### `src/components/glitch-text.tsx`
+
+Cambios:
+1. Importar `glitchShake` desde `@/lib/animations`
+2. Reemplazar la lógica de glitch inline por `glitchShake(el)`
+3. El efecto RGB split funciona automáticamente vía CSS (`is-glitching`)
+
+---
+
+### `src/components/interest-button.tsx`
+
+Cambios:
+1. Importar `clickPulse` desde `@/lib/animations`
+2. Reemplazar `animate` inline en `handleToggle` por `clickPulse(btnRef.current)`
+3. Añadir estado de loading con spinner cyberpunk mientras carga el interés del usuario
+
+```tsx
+// Spinner mientras carga:
+{loading && (
+  <div className="flex items-center gap-2 font-mono text-xs text-[#00e5ff66]">
+    <span className="h-2 w-2 rounded-full bg-[#00e5ff] animate-ping" />
+    Cargando...
+  </div>
+)}
+```
+
+---
+
+### `src/components/cyber-background.tsx`
+
+Añadir grid HUD estático (dibujado una sola vez, no cada frame):
+
+```tsx
+// Después de resize(), antes de draw():
+function drawStaticGrid() {
+  if (!canvas || !ctx) return;
+  const gridSize = 80;
+  ctx.strokeStyle = 'rgba(0,229,255,0.035)';
+  ctx.lineWidth = 0.5;
+  for (let x = 0; x <= canvas.width; x += gridSize) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+  }
+  for (let y = 0; y <= canvas.height; y += gridSize) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(0,229,255,0.07)';
+  for (let x = 0; x <= canvas.width; x += gridSize)
+    for (let y = 0; y <= canvas.height; y += gridSize) {
+      ctx.beginPath(); ctx.arc(x, y, 1, 0, Math.PI * 2); ctx.fill();
+    }
+}
+// Llama a drawStaticGrid() dentro de resize() al final
+```
+
+---
+
+## PASO 6 — PÁGINAS
+
+### `src/app/page.tsx` — Home
+
+La home debe tener:
+- Hero con `GlitchText` animado como título principal (`loopGlitch`)
+- Subtítulo con `HudReveal` de `animated-section.tsx`
+- `NeonDivider` debajo del hero
+- CTA hacia `/events` con `.cyber-btn.cyber-btn-primary`
+- Stats row: número de eventos, venues, próximo evento (datos estáticos o reales)
+- Todo con `AnimatedSection` como wrapper para fade-in al entrar
+
+```tsx
+// Estructura hero:
+<section className="relative flex min-h-[85vh] flex-col items-center justify-center text-center px-4">
+  <span className="hud-badge hud-badge-matrix mb-6">
+    <span className="h-1.5 w-1.5 rounded-full bg-[#00ff41] animate-ping" />
+    Prague Underground
+  </span>
+  <GlitchText
+    as="h1"
+    text="TECHNOAPP"
+    loopGlitch
+    className="text-6xl sm:text-8xl lg:text-[10rem] font-black tracking-[-0.05em]"
+  />
+  <HudReveal delay={400} className="mt-4">
+    <p className="font-mono text-sm uppercase tracking-[0.3em] text-[#00e5ff88]">
+      Eventos · Salas · Cultura Techno en Praga
+    </p>
+  </HudReveal>
+  <NeonDivider className="mt-10 max-w-lg mx-auto" />
+  <div className="mt-10 flex gap-4">
+    <Link href="/events" className="cyber-btn cyber-btn-primary px-8 py-3 text-sm">
+      Ver Eventos
+    </Link>
+  </div>
+</section>
+```
+
+---
+
+### `src/app/events/page.tsx` — Lista de eventos
+
+Layout con sidebar de filtros en desktop:
+
+```tsx
+<main className="relative min-h-screen">
+  <div className="mx-auto max-w-screen-xl px-4 sm:px-6 lg:px-8 py-10">
+
+    {/* Header */}
+    <AnimatedSection className="mb-8">
+      <div className="flex items-end justify-between">
+        <div>
+          <GlitchText as="h1" text="EVENTOS" className="text-4xl sm:text-5xl font-black" />
+          <NeonDivider className="mt-3" />
+        </div>
+        <span className="hud-badge hud-badge-cyan hidden sm:inline-flex">
+          {totalEvents} eventos
+        </span>
+      </div>
+    </AnimatedSection>
+
+    {/* Layout desktop: sidebar + grid */}
+    <div className="lg:grid lg:grid-cols-[300px_1fr] lg:gap-8 xl:gap-10">
+      <aside className="hidden lg:block">
+        <div className="sticky top-6">
+          <FilterBar ... />
+        </div>
+      </aside>
+      <section className="min-w-0 space-y-6">
+        {/* FilterBar solo mobile */}
+        <div className="lg:hidden">
+          <FilterBar ... />
+        </div>
+        <Suspense fallback={
+          <div className="grid gap-4 sm:grid-cols-2">
+            {Array.from({length: 4}).map((_,i) => <EventCardSkeleton key={i} />)}
+          </div>
+        }>
+          <EventsGrid events={events} />
+        </Suspense>
+        <EventsPagination ... />
+      </section>
+    </div>
+  </div>
+</main>
+```
+
+---
+
+### `src/app/events/[id]/page.tsx` — Detalle de evento
+
+Estructura recomendada:
+
+```tsx
+<main className="mx-auto max-w-4xl px-4 sm:px-6 py-10 space-y-8">
+
+  {/* Back link */}
+  <Link href="/events" className="cyber-btn inline-flex text-xs">
+    ← Volver
+  </Link>
+
+  {/* Hero imagen */}
+  <div className="relative h-64 sm:h-80 overflow-hidden rounded-2xl border border-[#00e5ff15]">
+    <Image src={event.imageUrl} alt={event.title} fill className="object-cover" />
+    <div className="absolute inset-0 bg-gradient-to-t from-[#030314] via-[#030314aa] to-transparent" />
+    <div className="absolute bottom-6 left-6 right-6">
+      <div className="flex flex-wrap gap-2 mb-3">
+        {event.aiTechnoStyles?.map(s => <EventStyleBadge key={s} style={s} />)}
+      </div>
+      <GlitchText as="h1" text={event.title} className="text-3xl sm:text-5xl font-black" />
+    </div>
+  </div>
+
+  {/* Info grid */}
+  <div className="grid sm:grid-cols-2 gap-4">
+    <div className="neon-panel corner-accent rounded-2xl p-5 space-y-3">
+      <p className="hud-badge hud-badge-cyan">Fecha</p>
+      <p className="font-mono text-lg text-white">{formattedDate}</p>
+    </div>
+    <div className="neon-panel corner-accent rounded-2xl p-5 space-y-3">
+      <p className="hud-badge hud-badge-cyan">Sala</p>
+      <p className="font-mono text-lg text-white">{event.venue}</p>
+    </div>
+  </div>
+
+  {/* Descripción */}
+  <AnimatedSection>
+    <div className="neon-panel rounded-2xl p-6">
+      <NeonDivider className="mb-6" />
+      <p className="text-[#ffffff88] leading-7 text-sm">{event.description}</p>
+    </div>
+  </AnimatedSection>
+
+  {/* InterestButton */}
+  <InterestButton eventId={event.id} initialInterestedCount={event.interestedCount ?? 0} />
+
+  {/* CTA Resident Advisor */}
+  <a href={event.raLink} target="_blank" rel="noreferrer"
+    className="cyber-btn cyber-btn-primary w-full justify-center py-4 text-sm">
+    Comprar entradas en Resident Advisor
+  </a>
+
+</main>
+```
+
+---
+
+### `src/app/(auth)/login/page.tsx` y `register/page.tsx` — Auth pages
+
+Diseño cyberpunk para los formularios:
+
+```tsx
+// Estructura base para ambas páginas:
+<main className="min-h-screen flex items-center justify-center px-4">
+  <div className="w-full max-w-md">
+
+    {/* Logo */}
+    <div className="text-center mb-10">
+      <GlitchText as="h1" text="TECHNOAPP" className="text-4xl font-black" loopGlitch />
+      <NeonDivider className="mt-4" />
+    </div>
+
+    {/* Panel */}
+    <div className="neon-panel corner-accent rounded-[1.75rem] p-8 space-y-6">
+      <h2 className="font-mono text-xs uppercase tracking-[0.3em] text-[#00e5ff88]">
+        {/* "Iniciar sesión" o "Crear cuenta" */}
+      </h2>
+
+      {/* Campos — usar los estilos de input del globals.css */}
+      <div className="space-y-4">
+        <div className="space-y-1.5">
+          <label className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ff66]">
+            Email
+          </label>
+          <input type="email" placeholder="tu@email.com" />
+        </div>
+        <div className="space-y-1.5">
+          <label className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ff66]">
+            Contraseña
+          </label>
+          <input type="password" placeholder="••••••••" />
+        </div>
+      </div>
+
+      {/* Submit */}
+      <button type="submit" className="cyber-btn cyber-btn-primary w-full py-3">
+        {/* "Entrar" o "Registrarse" */}
+      </button>
+
+      {/* Link alternativo */}
+      <p className="font-mono text-[11px] text-center text-[#00e5ff55]">
+        {/* "¿No tienes cuenta? Regístrate" */}
+      </p>
+    </div>
+  </div>
+</main>
+```
+
+Mantén toda la lógica de Firebase Auth que ya existe — solo cambia el markup/estilos.
+
+---
+
+## PASO 7 — ORDEN DE EJECUCIÓN PARA CURSOR
+
+Ejecuta en este orden exacto para evitar errores de dependencias:
+
+```
+1. src/lib/design-tokens.ts          (nuevo)
+2. src/lib/animations.ts             (nuevo)
+3. src/hooks/use-animate-on-scroll.ts (nuevo)
+4. src/app/globals.css               (reemplazar)
+5. src/components/cyber-cursor.tsx   (nuevo)
+6. src/components/neon-divider.tsx   (nuevo)
+7. src/components/event-card-skeleton.tsx (nuevo)
+8. src/components/live-badge.tsx     (nuevo)
+9. src/app/layout.tsx                (modificar — añadir CyberCursor)
+10. src/components/cyber-background.tsx (modificar — grid HUD)
+11. src/components/glitch-text.tsx   (modificar — usar lib/animations)
+12. src/components/event-card.tsx    (modificar — imagen, skeleton, animaciones)
+13. src/components/events-grid.tsx   (modificar — re-animación al filtrar)
+14. src/components/filter-bar.tsx    (modificar — badge filtros activos)
+15. src/components/interest-button.tsx (modificar — loading state, clickPulse)
+16. src/app/page.tsx                 (modificar — hero completo)
+17. src/app/events/page.tsx          (modificar — layout sidebar)
+18. src/app/events/[id]/page.tsx     (modificar — estructura detalle)
+19. src/app/(auth)/login/page.tsx    (modificar — solo markup/estilos)
+20. src/app/(auth)/register/page.tsx (modificar — solo markup/estilos)
+```
+
+**Entre cada paso, comprueba que la app compila con `npm run dev` antes de continuar.**
+
+---
+
+## NOTAS FINALES
+
+- Si `src/lib/anime-utils.ts` ya existe con helpers de animación, **migrarlo** a `src/lib/animations.ts` y borrar el original
+- El MCP de Figma úsalo para extraer cualquier token visual que no esté cubierto aquí (iconos, spacing scale, etc.)
+- Nunca importes desde `animejs/dist/*` — siempre desde `'animejs'` directamente
+- Todos los componentes server (sin `'use client'`) deben seguir siendo server components — no añadas `'use client'` sin necesidad

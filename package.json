@@ -6,10 +6,19 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "build:android:web": "cross-env BUILD_TARGET=android NEXT_PUBLIC_DEMO_MOCKS=true NEXT_PUBLIC_PROFILE_LOCAL_ONLY=true next build",
+    "android:sync": "npx cap sync android",
+    "android:open": "npx cap open android",
+    "android:apk:debug": "cd android && gradlew.bat assembleDebug",
+    "android:build:all": "npm run build:android:web && npm run android:sync && npm run android:apk:debug"
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",
+    "@capacitor/android": "^8.3.1",
+    "@capacitor/cli": "^8.3.1",
+    "@capacitor/core": "^8.3.1",
+    "animejs": "^4.3.6",
     "cheerio": "^1.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -20,10 +29,12 @@
     "next": "16.2.4",
     "openai": "^6.34.0",
     "react": "19.2.4",
+    "react-day-picker": "^9.14.0",
     "react-dom": "19.2.4",
     "shadcn": "^4.5.0",
     "tailwind-merge": "^3.5.0",
     "tw-animate-css": "^1.4.0",
+    "vaul": "^1.1.2",
     "zod": "^4.3.6"
   },
   "devDependencies": {
@@ -31,6 +42,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "cross-env": "^10.1.0",
     "eslint": "^9",
     "eslint-config-next": "16.2.4",
     "tailwindcss": "^4",

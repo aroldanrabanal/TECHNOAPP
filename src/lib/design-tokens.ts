@@ -1,0 +1,35 @@
+export const tokens = {
+  colors: {
+    cyan: "#00e5ff",
+    magenta: "#ff00aa",
+    violet: "#7b00ff",
+    matrix: "#00ff41",
+    bg: "#030314",
+    surface: "#08081f",
+    surfaceAlt: "#0d0d30",
+    border: "rgba(0,229,255,0.12)",
+    borderHover: "rgba(0,229,255,0.28)",
+    textPrimary: "#ffffff",
+    textMuted: "rgba(255,255,255,0.4)",
+    textCyan: "rgba(0,229,255,0.7)",
+  },
+  glow: {
+    cyan: "0 0 20px rgba(0,229,255,0.35)",
+    magenta: "0 0 20px rgba(255,0,170,0.35)",
+    violet: "0 0 20px rgba(123,0,255,0.35)",
+    matrix: "0 0 20px rgba(0,255,65,0.35)",
+  },
+  timing: {
+    instant: 150,
+    fast: 250,
+    normal: 400,
+    slow: 650,
+    entrance: 800,
+  },
+  easing: {
+    snap: "outExpo",
+    elastic: "outElastic(1, 0.5)",
+    smooth: "outCubic",
+    bounce: "outBack(1.4)",
+  },
+} as const;

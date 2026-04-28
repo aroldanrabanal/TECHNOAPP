@@ -1,18 +1,34 @@
 import type { EventItem } from "@/lib/types";
 import { adminDb } from "@/lib/firebase/admin";
 import { FieldValue } from "firebase-admin/firestore";
+import { unstable_cache } from "next/cache";
+import {
+  getVenueDisplayName,
+  normalizeVenueName,
+  toVenueSlug,
+} from "@/lib/venues/normalization";
+import { mockEvents } from "@/lib/mocks/events";
+import { isDemoMocksEnabled } from "@/lib/runtime-flags";
 
 function mapEventDoc(data: FirebaseFirestore.DocumentData): EventItem {
+  const venue = getVenueDisplayName(String(data.venue ?? ""));
+
   return {
     id: String(data.id ?? ""),
     title: String(data.title ?? ""),
     date: String(data.date ?? ""),
-    venue: String(data.venue ?? ""),
+    venue,
+    venueSlug: String(data.venueSlug ?? toVenueSlug(venue)),
+    imageUrl: data.imageUrl ? String(data.imageUrl) : undefined,
     description: String(data.description ?? ""),
     djs: Array.isArray(data.djs)
       ? data.djs.map((dj: unknown) => String(dj))
       : [],
-    aiTechnoStyle: data.aiTechnoStyle ? String(data.aiTechnoStyle) : undefined,
+    aiTechnoStyles: Array.isArray(data.aiTechnoStyles)
+      ? data.aiTechnoStyles.map(String)
+      : data.aiTechnoStyle
+        ? [String(data.aiTechnoStyle)]
+        : [],
     raLink: String(data.raLink ?? ""),
     interestedCount:
       typeof data.interestedCount === "number" ? data.interestedCount : 0,
@@ -22,15 +38,325 @@ function mapEventDoc(data: FirebaseFirestore.DocumentData): EventItem {
   };
 }
 
+export interface EventFilters {
+  venueSlug?: string;
+  venueSlugs?: string[];
+  style?: string;
+  styles?: string[];
+  date?: string;
+  from?: string;
+  to?: string;
+}
+
+function uniqueNonEmpty(values: Array<string | undefined>): string[] {
+  return Array.from(
+    new Set(
+      values
+        .map((value) => (value ?? "").trim())
+        .filter((value) => value.length > 0)
+    )
+  );
+}
+
+function getNormalizedVenueSlugs(filters: EventFilters): string[] {
+  return uniqueNonEmpty([
+    ...(filters.venueSlugs ?? []),
+    filters.venueSlug,
+  ]);
+}
+
+function getNormalizedStyles(filters: EventFilters): string[] {
+  return uniqueNonEmpty([
+    ...(filters.styles ?? []),
+    filters.style,
+  ]);
+}
+
+function toDateKey(value: string): string {
+  const trimmed = value.trim();
+
+  const directDatePrefixMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (directDatePrefixMatch?.[1]) {
+    return directDatePrefixMatch[1];
+  }
+
+  const parsed = new Date(trimmed);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return "";
+  }
+
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Prague",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(parsed);
+
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+
+  if (!year || !month || !day) {
+    return "";
+  }
+
+  return `${year}-${month}-${day}`;
+}
+
+function eventMatchesFilters(event: EventItem, filters: EventFilters): boolean {
+  const venueSlugs = getNormalizedVenueSlugs(filters);
+  const styles = getNormalizedStyles(filters);
+
+  if (venueSlugs.length > 0 && !venueSlugs.includes(event.venueSlug ?? "")) {
+    return false;
+  }
+
+  if (styles.length > 0 && !(event.aiTechnoStyles ?? []).some((style) => styles.includes(style))) {
+    return false;
+  }
+
+  const dateKey = toDateKey(event.date);
+
+  if (filters.date) {
+    return dateKey === filters.date;
+  }
+
+  if (filters.from && dateKey < filters.from) {
+    return false;
+  }
+
+  if (filters.to && dateKey > filters.to) {
+    return false;
+  }
+
+  return true;
+}
+
+function sortEventsByDate(a: EventItem, b: EventItem): number {
+  const aKey = toDateKey(a.date);
+  const bKey = toDateKey(b.date);
+
+  if (aKey !== bKey) {
+    return aKey.localeCompare(bKey);
+  }
+
+  return a.date.localeCompare(b.date);
+}
+
+const useMockEventsInDev =
+  process.env.NODE_ENV === "development" || isDemoMocksEnabled;
+
+function getDevMockEvents(): EventItem[] {
+  return mockEvents.slice().sort(sortEventsByDate);
+}
+
+// ─── QUERIES INTERNAS (sin caché) ────────────────────────────────────────────
+
+async function _getUpcomingEvents(limitCount = 100): Promise<EventItem[]> {
+  if (useMockEventsInDev) {
+    return getDevMockEvents().slice(0, limitCount);
+  }
+
+  const snapshot = await adminDb
+    .collection("events")
+    .orderBy("dateKey", "asc")
+    .limit(limitCount)
+    .get();
+
+  return snapshot.docs.map((doc) => mapEventDoc(doc.data())).sort(sortEventsByDate);
+}
+
+async function _getFilteredEvents(
+  filters: EventFilters,
+  limitCount = 100
+): Promise<EventItem[]> {
+  const venueSlugs = getNormalizedVenueSlugs(filters);
+  const styles = getNormalizedStyles(filters);
+
+  if (useMockEventsInDev) {
+    return getDevMockEvents()
+      .filter((event) => eventMatchesFilters(event, filters))
+      .slice(0, limitCount);
+  }
+
+  try {
+    let query: FirebaseFirestore.Query = adminDb.collection("events");
+
+    if (venueSlugs.length === 1) {
+      query = query.where("venueSlug", "==", venueSlugs[0]);
+    } else if (venueSlugs.length > 1) {
+      query = query.where("venueSlug", "in", venueSlugs.slice(0, 10));
+    }
+
+    if (styles.length === 1) {
+      query = query.where("aiTechnoStyles", "array-contains", styles[0]);
+    } else if (styles.length > 1) {
+      query = query.where("aiTechnoStyles", "array-contains-any", styles.slice(0, 10));
+    }
+
+    const hasSingleDate = Boolean(filters.date);
+    const hasRange = Boolean(filters.from || filters.to);
+
+    if (hasSingleDate && filters.date) {
+      query = query.where("dateKey", "==", filters.date);
+    } else if (hasRange) {
+      if (filters.from) {
+        query = query.where("dateKey", ">=", filters.from);
+      }
+      if (filters.to) {
+        query = query.where("dateKey", "<=", filters.to);
+      }
+    }
+
+    const snapshot = await query.orderBy("dateKey", "asc").limit(limitCount).get();
+
+    return snapshot.docs
+      .map((doc) => mapEventDoc(doc.data()))
+      .sort(sortEventsByDate);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    const missingIndex = message.includes("FAILED_PRECONDITION");
+
+    if (!missingIndex) {
+      throw error;
+    }
+
+    const fallbackSnapshot = await adminDb
+      .collection("events")
+      .orderBy("dateKey", "asc")
+      .limit(Math.max(limitCount * 10, 500))
+      .get();
+
+    return fallbackSnapshot.docs
+      .map((doc) => mapEventDoc(doc.data()))
+      .filter((event) => eventMatchesFilters(event, filters))
+      .sort(sortEventsByDate)
+      .slice(0, limitCount);
+  }
+}
+
+async function _getAvailableStyles(limitCount = 400): Promise<string[]> {
+  if (useMockEventsInDev) {
+    const uniqueStyles = new Set<string>();
+
+    for (const event of getDevMockEvents().slice(0, limitCount)) {
+      const styles = Array.isArray(event.aiTechnoStyles)
+        ? event.aiTechnoStyles.map((value) => String(value).trim())
+        : [];
+
+      for (const style of styles) {
+        if (!style || style === "Unknown Techno") {
+          continue;
+        }
+        uniqueStyles.add(style);
+      }
+    }
+
+    return Array.from(uniqueStyles).sort((a, b) => a.localeCompare(b));
+  }
+
+  const snapshot = await adminDb
+    .collection("events")
+    .orderBy("date", "asc")
+    .limit(limitCount)
+    .get();
+
+  const uniqueStyles = new Set<string>();
+
+  for (const doc of snapshot.docs) {
+    const styles = Array.isArray(doc.data().aiTechnoStyles)
+      ? (doc.data().aiTechnoStyles as unknown[]).map((value) =>
+          String(value).trim()
+        )
+      : [];
+
+    for (const style of styles) {
+      if (!style || style === "Unknown Techno") {
+        continue;
+      }
+      uniqueStyles.add(style);
+    }
+  }
+
+  return Array.from(uniqueStyles).sort((a, b) => a.localeCompare(b));
+}
+
+async function _getEventById(id: string): Promise<EventItem | null> {
+  if (useMockEventsInDev) {
+    return getDevMockEvents().find((event) => event.id === id) ?? null;
+  }
+
+  const doc = await adminDb.collection("events").doc(id).get();
+  const data = doc.data();
+
+  if (!doc.exists || !data) {
+    return null;
+  }
+
+  return mapEventDoc(data);
+}
+
+// ─── VERSIONES CON CACHÉ ──────────────────────────────────────────────────────
+// revalidate: 600 = los datos se refrescan desde Firestore cada 10 minutos.
+// Ajusta este valor según cuántos cambios esperas en tus eventos:
+//   300  = 5 min  (eventos muy dinámicos)
+//   600  = 10 min (recomendado)
+//   3600 = 1 hora (eventos que casi no cambian)
+
+export const getUpcomingEvents = unstable_cache(
+  _getUpcomingEvents,
+  ["upcoming-events"],
+  { revalidate: 600, tags: ["events"] }
+);
+
+export const getFilteredEvents = unstable_cache(
+  async (filters: EventFilters, limitCount = 100) =>
+    _getFilteredEvents(filters, limitCount),
+  ["filtered-events"],
+  { revalidate: 600, tags: ["events"] }
+);
+
+export const getAvailableStyles = unstable_cache(
+  _getAvailableStyles,
+  ["available-styles"],
+  { revalidate: 3600, tags: ["events"] } // los estilos cambian muy poco
+);
+
+export const getEventById = unstable_cache(
+  async (id: string) => _getEventById(id),
+  ["event-by-id"],
+  { revalidate: 600, tags: ["events"] }
+);
+
+// ─── ESCRITURAS (sin caché — siempre directas) ────────────────────────────────
+
 export async function upsertEvents(events: EventItem[]): Promise<void> {
   if (events.length === 0) {
     return;
   }
 
   const batch = adminDb.batch();
+  const venues = new Map<
+    string,
+    { slug: string; name: string; normalizedName: string; aliases: string[] }
+  >();
 
   for (const event of events) {
+    const venueName = getVenueDisplayName(event.venue);
+    const venueSlug = event.venueSlug || toVenueSlug(venueName);
+    const normalizedName = normalizeVenueName(venueName);
+    const dateKey = toDateKey(event.date);
     const ref = adminDb.collection("events").doc(event.id);
+
+    if (!venues.has(venueSlug)) {
+      venues.set(venueSlug, {
+        slug: venueSlug,
+        name: venueName,
+        normalizedName,
+        aliases: [],
+      });
+    }
 
     batch.set(
       ref,
@@ -38,10 +364,13 @@ export async function upsertEvents(events: EventItem[]): Promise<void> {
         id: event.id,
         title: event.title,
         date: event.date,
-        venue: event.venue,
+        dateKey,
+        venue: venueName,
+        venueSlug,
+        imageUrl: event.imageUrl ?? null,
         description: event.description,
         djs: event.djs,
-        aiTechnoStyle: event.aiTechnoStyle ?? null,
+        aiTechnoStyles: event.aiTechnoStyles ?? [],
         raLink: event.raLink,
         updatedAt: FieldValue.serverTimestamp(),
         createdAt: FieldValue.serverTimestamp(),
@@ -50,27 +379,27 @@ export async function upsertEvents(events: EventItem[]): Promise<void> {
     );
   }
 
-  await batch.commit();
-}
+  for (const venue of venues.values()) {
+    const venueRef = adminDb.collection("venues").doc(venue.slug);
 
-export async function getUpcomingEvents(limitCount = 100): Promise<EventItem[]> {
-  const snapshot = await adminDb
-    .collection("events")
-    .orderBy("date", "asc")
-    .limit(limitCount)
-    .get();
-
-  return snapshot.docs.map((doc) => mapEventDoc(doc.data()));
-}
-
-export async function getEventById(id: string): Promise<EventItem | null> {
-  const doc = await adminDb.collection("events").doc(id).get();
-
-  const data = doc.data();
-
-  if (!doc.exists || !data) {
-    return null;
+    batch.set(
+      venueRef,
+      {
+        slug: venue.slug,
+        name: venue.name,
+        normalizedName: venue.normalizedName,
+        aliases: venue.aliases,
+        city: "Prague",
+        countryCode: "CZ",
+        source: "resident-advisor",
+        active: true,
+        updatedAt: FieldValue.serverTimestamp(),
+        lastSeenAt: FieldValue.serverTimestamp(),
+        createdAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
   }
 
-  return mapEventDoc(data);
+  await batch.commit();
 }

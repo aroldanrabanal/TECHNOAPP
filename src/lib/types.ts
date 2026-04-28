@@ -13,12 +13,28 @@ export interface EventItem {
   title: string;
   date: string;
   venue: string;
+  venueSlug?: string;
   description: string;
   djs: string[];
-  aiTechnoStyle?: string;
+  aiTechnoStyles?: string[];
+  imageUrl?: string;
   raLink: string;
   interestedCount?: number;
   createdAt?: string;
+}
+
+export interface VenueItem {
+  slug: string;
+  name: string;
+  normalizedName: string;
+  aliases?: string[];
+  city: "Prague";
+  countryCode: "CZ";
+  source: "resident-advisor";
+  active?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  lastSeenAt?: string;
 }
 
 export interface EventAttendee {

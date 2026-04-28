@@ -1,0 +1,189 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+import { GlitchText } from "@/components/glitch-text";
+import { useAuth } from "@/hooks/use-auth";
+import { upsertLocalProfileFromAuthUser } from "@/lib/local-storage/demo-profile";
+import { isProfileLocalOnly } from "@/lib/runtime-flags";
+
+interface ProfileResponse {
+  ok: boolean;
+  message?: string;
+  profile?: {
+    uid: string;
+    photoURL: string;
+    username: string;
+    fullName: string;
+    email: string;
+    friendsCount: number;
+    interestedEventsCount: number;
+  };
+}
+
+export default function PerfilPage() {
+  const { user, loading } = useAuth();
+  const [profile, setProfile] = useState<ProfileResponse["profile"] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loadingProfile, setLoadingProfile] = useState(false);
+
+  useEffect(() => {
+    if (!user) {
+      setProfile(null);
+      return;
+    }
+
+    let ignore = false;
+    const currentUser = user;
+
+    async function loadProfile() {
+      if (isProfileLocalOnly) {
+        const localProfile = upsertLocalProfileFromAuthUser({
+          uid: currentUser.uid,
+          displayName: currentUser.displayName,
+          email: currentUser.email,
+          photoURL: currentUser.photoURL,
+        });
+        if (!ignore) {
+          setProfile(localProfile);
+          setLoadingProfile(false);
+        }
+        return;
+      }
+
+      try {
+        setLoadingProfile(true);
+        setError(null);
+        const token = await currentUser.getIdToken();
+        const response = await fetch("/api/profile", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = (await response.json()) as ProfileResponse;
+
+        if (ignore) return;
+
+        if (!response.ok || !data.profile) {
+          throw new Error(data.message ?? "No se pudo cargar el perfil.");
+        }
+
+        setProfile(data.profile);
+      } catch {
+        if (!ignore) {
+          setError("No se pudo cargar el perfil.");
+        }
+      } finally {
+        if (!ignore) {
+          setLoadingProfile(false);
+        }
+      }
+    }
+
+    loadProfile();
+
+    return () => {
+      ignore = true;
+    };
+  }, [user]);
+
+  if (!loading && !user) {
+    return (
+      <main className="relative min-h-screen">
+        <div className="mx-auto flex w-full max-w-screen-xl flex-col px-4 py-12 sm:px-6 lg:px-8">
+          <GlitchText as="h1" text="PERFIL" className="text-4xl font-black sm:text-5xl" />
+          <div className="neon-panel mt-8 rounded-2xl p-6">
+            <p className="font-mono text-sm uppercase tracking-[0.18em] text-[#00e5ff99]">
+              Inicia sesion para ver tus datos.
+            </p>
+            <Link href="/login" className="cyber-btn mt-5 inline-flex">
+              Ir a login
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="relative min-h-screen">
+      <div className="mx-auto flex w-full max-w-screen-xl flex-col px-4 py-12 sm:px-6 lg:px-8">
+        <GlitchText as="h1" text="PERFIL" className="text-4xl font-black sm:text-5xl" />
+
+        <div className="neon-panel mt-8 rounded-2xl p-6">
+          {loading || loadingProfile ? (
+            <p className="font-mono text-sm uppercase tracking-[0.18em] text-[#00e5ff99]">
+              Cargando perfil...
+            </p>
+          ) : null}
+
+          {!loading && !loadingProfile && error ? (
+            <p className="font-mono text-sm uppercase tracking-[0.18em] text-[#ff77cf]">{error}</p>
+          ) : null}
+
+          {!loading && !loadingProfile && !error && profile ? (
+            <div className="grid gap-6 md:grid-cols-[180px_1fr]">
+              <div className="flex flex-col items-center gap-4">
+                {profile.photoURL ? (
+                  <Image
+                    src={profile.photoURL}
+                    alt="Foto de perfil"
+                    width={144}
+                    height={144}
+                    className="rounded-full border border-[#00e5ff66] object-cover"
+                  />
+                ) : (
+                  <div
+                    className="flex h-36 w-36 items-center justify-center rounded-full border border-[#00e5ff66] bg-[#00e5ff14] text-3xl font-black text-[#00e5ff]"
+                    style={{ fontFamily: "var(--font-orbitron)" }}
+                  >
+                    {(profile.fullName || profile.username || "U").slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="rounded-xl border border-[#00e5ff33] bg-[#00e5ff0d] p-4">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ff99]">
+                    Nombre de usuario
+                  </p>
+                  <p className="mt-1 text-base font-bold text-white">@{profile.username}</p>
+                </div>
+
+                <div className="rounded-xl border border-[#00e5ff33] bg-[#00e5ff0d] p-4">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ff99]">
+                    Nombre y apellidos
+                  </p>
+                  <p className="mt-1 text-base font-bold text-white">{profile.fullName || "-"}</p>
+                </div>
+
+                <div className="rounded-xl border border-[#00e5ff33] bg-[#00e5ff0d] p-4">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ff99]">
+                    Email
+                  </p>
+                  <p className="mt-1 text-base font-bold text-white">{profile.email || "-"}</p>
+                </div>
+
+                <div className="rounded-xl border border-[#00e5ff33] bg-[#00e5ff0d] p-4">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ff99]">
+                    Numero de amigos
+                  </p>
+                  <p className="mt-1 text-base font-bold text-white">{profile.friendsCount}</p>
+                </div>
+
+                <div className="rounded-xl border border-[#00e5ff33] bg-[#00e5ff0d] p-4 sm:col-span-2">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ff99]">
+                    Eventos interesados
+                  </p>
+                  <p className="mt-1 text-base font-bold text-white">
+                    {profile.interestedEventsCount}
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </main>
+  );
+}
