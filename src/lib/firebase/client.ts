@@ -12,6 +12,10 @@ const firebaseConfig = {
 };
 
 function getClientApp() {
+  if (typeof window === "undefined") {
+    throw new Error("Firebase client SDK can only be used in the browser.");
+  }
+
   const missing = Object.entries(firebaseConfig)
     .filter(([, value]) => !value)
     .map(([key]) => key);
@@ -25,17 +29,21 @@ function getClientApp() {
   return getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 }
 
-// Lazily resolve Firebase services to avoid server-side prerender crashes.
-export const auth = new Proxy({} as ReturnType<typeof getAuth>, {
-  get(_target, prop, receiver) {
-    return Reflect.get(getAuth(getClientApp()) as object, prop, receiver);
-  },
-});
+let authInstance: ReturnType<typeof getAuth> | null = null;
+let dbInstance: ReturnType<typeof getFirestore> | null = null;
 
-export const db = new Proxy({} as ReturnType<typeof getFirestore>, {
-  get(_target, prop, receiver) {
-    return Reflect.get(getFirestore(getClientApp()) as object, prop, receiver);
-  },
-});
+export function getClientAuth() {
+  if (!authInstance) {
+    authInstance = getAuth(getClientApp());
+  }
+  return authInstance;
+}
+
+export function getClientDb() {
+  if (!dbInstance) {
+    dbInstance = getFirestore(getClientApp());
+  }
+  return dbInstance;
+}
 
 export const googleProvider = new GoogleAuthProvider();

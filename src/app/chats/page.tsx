@@ -19,7 +19,7 @@ import {
 
 import { GlitchText } from "@/components/glitch-text";
 import { useAuth } from "@/hooks/use-auth";
-import { db } from "@/lib/firebase/client";
+import { getClientDb } from "@/lib/firebase/client";
 
 interface FriendItem {
   uid: string;
@@ -53,6 +53,7 @@ export default function ChatsPage() {
 
   useEffect(() => {
     if (!user) return;
+    const db = getClientDb();
     setLoadingFriends(true);
     setError(null);
     const friendsRef = collection(db, "users", user.uid, "friends");
@@ -116,6 +117,7 @@ export default function ChatsPage() {
 
     async function connectChat() {
       try {
+        const db = getClientDb();
         setError(null);
         if (!ignore) setLoadingMessages(true);
         const selected = selectedFriendFromAll;
@@ -177,6 +179,7 @@ export default function ChatsPage() {
     }
     setLoadingMessages(true);
     setError(null);
+    const db = getClientDb();
     const messagesQuery = query(
       collection(db, "chats", activeChatId, "messages"),
       orderBy("createdAt", "asc"),
@@ -212,6 +215,7 @@ export default function ChatsPage() {
 
   const sendMessage = async () => {
     if (!user || !activeChatId || !draft.trim() || sending) return;
+    const db = getClientDb();
     const nextText = draft.trim();
     setDraft("");
     try {

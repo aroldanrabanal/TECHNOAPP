@@ -12,7 +12,11 @@ import {
 } from "firebase/auth";
 import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 
-import { auth, db, googleProvider } from "@/lib/firebase/client";
+import {
+  getClientAuth,
+  getClientDb,
+  googleProvider,
+} from "@/lib/firebase/client";
 
 interface UseAuthResult {
   user: User | null;
@@ -22,6 +26,7 @@ interface UseAuthResult {
 }
 
 async function upsertUserProfile(user: User) {
+  const db = getClientDb();
   const userRef = doc(db, "users", user.uid);
 
   await setDoc(
@@ -43,6 +48,8 @@ export function useAuth(): UseAuthResult {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const auth = getClientAuth();
+
     getRedirectResult(auth)
       .then(async (result) => {
         if (result?.user) {
@@ -62,6 +69,8 @@ export function useAuth(): UseAuthResult {
   }, []);
 
   const signInWithGoogle = async () => {
+    const auth = getClientAuth();
+
     try {
       const credential = await signInWithPopup(auth, googleProvider);
       await upsertUserProfile(credential.user);
@@ -78,6 +87,7 @@ export function useAuth(): UseAuthResult {
   };
 
   const logout = async () => {
+    const auth = getClientAuth();
     await signOut(auth);
   };
 

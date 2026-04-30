@@ -39,6 +39,18 @@ function isQuotaExceededError(error: unknown): boolean {
   return false;
 }
 
+function isFirebaseAdminConfigError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  const normalized = message.toLowerCase();
+
+  return (
+    normalized.includes("missing firebase admin env vars") ||
+    normalized.includes("firestore has already been initialized") ||
+    normalized.includes("invalid credential") ||
+    normalized.includes("could not load the default credentials")
+  );
+}
+
 function firstParam(value: string | string[] | undefined): string | undefined {
   if (Array.isArray(value)) {
     return value[0];
@@ -127,21 +139,31 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
   const currentPage = cursorTrail.length + 1;
   const pageSize = 12;
 
-  const [eventsResult, venuesResult, stylesResult, upcomingResult] = await Promise.allSettled([
-    getFilteredEvents(
-      {
-        venueSlugs: selectedVenues,
-        styles: selectedStyles,
-        from: selectedFrom,
-      },
-      pageSize,
-      cursor,
-      useMocks
-    ),
-    getActiveVenues(useMocks),
-    getAvailableStyles(400, useMocks),
-    getUpcomingEvents(400, useMocks),
-  ]);
+  const runQueries = (forceMocks: boolean) =>
+    Promise.allSettled([
+      getFilteredEvents(
+        {
+          venueSlugs: selectedVenues,
+          styles: selectedStyles,
+          from: selectedFrom,
+        },
+        pageSize,
+        cursor,
+        forceMocks
+      ),
+      getActiveVenues(forceMocks),
+      getAvailableStyles(400, forceMocks),
+      getUpcomingEvents(400, forceMocks),
+    ]);
+
+  let [eventsResult, venuesResult, stylesResult, upcomingResult] = await runQueries(useMocks);
+  const hasAdminConfigFailure = [eventsResult, venuesResult, stylesResult, upcomingResult].some(
+    (result) => result.status === "rejected" && isFirebaseAdminConfigError(result.reason)
+  );
+
+  if (hasAdminConfigFailure && !useMocks) {
+    [eventsResult, venuesResult, stylesResult, upcomingResult] = await runQueries(true);
+  }
 
   if (eventsResult.status === "rejected" && !isQuotaExceededError(eventsResult.reason)) {
     throw eventsResult.reason;
@@ -168,6 +190,7 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
     (venuesResult.status === "rejected" && isQuotaExceededError(venuesResult.reason)) ||
     (stylesResult.status === "rejected" && isQuotaExceededError(stylesResult.reason)) ||
     (upcomingResult.status === "rejected" && isQuotaExceededError(upcomingResult.reason));
+  const hasMockFallback = hasAdminConfigFailure && !useMocks;
 
   const pagedEvents = eventsPage.events;
   const hasNextPage = Boolean(eventsPage.nextCursor);
@@ -257,9 +280,11 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
           </div>
         </AnimatedSection>
 
-        {hasQuotaFallback && (
+        {(hasQuotaFallback || hasMockFallback) && (
           <div className="mt-6 rounded-xl border border-[#ff00aa55] bg-[#ff00aa1a] px-4 py-3 font-mono text-xs uppercase tracking-[0.12em] text-[#ff77cf]">
-            Modo degradado: cuota de Firestore excedida. Mostrando datos parciales.
+            {hasMockFallback
+              ? "Modo degradado: Firebase no esta configurado en el servidor. Mostrando datos de demostracion."
+              : "Modo degradado: cuota de Firestore excedida. Mostrando datos parciales."}
           </div>
         )}
 
