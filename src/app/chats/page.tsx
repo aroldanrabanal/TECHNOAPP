@@ -110,6 +110,8 @@ export default function ChatsPage() {
       setMessages([]);
       return;
     }
+    const currentUser = user;
+    const currentFriendUid = selectedFriendUid;
     let ignore = false;
 
     async function connectChat() {
@@ -120,19 +122,21 @@ export default function ChatsPage() {
         if (!selected) {
           throw new Error("No se pudo abrir el chat.");
         }
-        const chatId = buildChatId(user.uid, selectedFriendUid);
+        const chatId = buildChatId(currentUser.uid, currentFriendUid);
         const chatRef = doc(db, "chats", chatId);
         const existingChat = await getDoc(chatRef);
         if (!existingChat.exists()) {
           const userName =
-            typeof user.displayName === "string" && user.displayName.trim() ? user.displayName.trim() : "usuario";
+            typeof currentUser.displayName === "string" && currentUser.displayName.trim()
+              ? currentUser.displayName.trim()
+              : "usuario";
           await setDoc(chatRef, {
-            participantUids: [user.uid, selected.uid].sort((a, b) => a.localeCompare(b)),
+            participantUids: [currentUser.uid, selected.uid].sort((a, b) => a.localeCompare(b)),
             participants: {
-              [user.uid]: {
-                uid: user.uid,
+              [currentUser.uid]: {
+                uid: currentUser.uid,
                 username: userName,
-                photoURL: user.photoURL ?? "",
+                photoURL: currentUser.photoURL ?? "",
               },
               [selected.uid]: {
                 uid: selected.uid,

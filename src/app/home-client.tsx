@@ -280,7 +280,7 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
     const artifacts = artifactWrapRef.current?.querySelectorAll("[data-artifact]");
     if (!hero || !title || !intro || !glow || !artifacts || artifacts.length === 0) return;
 
-    const scroll3dTl = createTimeline({ autoplay: false, easing: "linear" });
+    const scroll3dTl = createTimeline({ autoplay: false });
     scroll3dTl.add(title, {
       translateY: [0, 170],
       rotateX: [0, 22],
@@ -313,9 +313,9 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
     scroll3dTl.add(
       artifacts,
       {
-        translateY: (_, i) => [0, i % 2 === 0 ? -140 : 120],
-        translateX: (_, i) => [0, i % 2 === 0 ? 60 : -60],
-        rotateZ: (_, i) => [0, i % 2 === 0 ? -28 : 28],
+        translateY: (_: unknown, i: number) => [0, i % 2 === 0 ? -140 : 120],
+        translateX: (_: unknown, i: number) => [0, i % 2 === 0 ? 60 : -60],
+        rotateZ: (_: unknown, i: number) => [0, i % 2 === 0 ? -28 : 28],
         scale: [0.85, 1.15],
         opacity: [0.08, 0.55, 0.06],
         duration: 1000,
@@ -351,7 +351,7 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
     const arrow = arrowRef.current;
     if (!title || !intro || !socials || !cta || !hint || !arrow) return;
 
-    const tl = createTimeline({ ease: "outExpo" });
+    const tl = createTimeline();
     tl.add(title, { opacity: [0, 1], translateY: [-40, 0], duration: 1000 }, 200);
     tl.add(intro, { opacity: [0, 1], translateX: [-20, 0], duration: 700 }, 600);
     tl.add(socials, { opacity: [0, 1], translateY: [10, 0], duration: 500 }, 800);
@@ -419,7 +419,7 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          const tl = createTimeline({ ease: "outExpo" });
+          const tl = createTimeline();
           tl.add(statement, { opacity: [0, 1], translateX: [-40, 0], duration: 800 }, 0);
           tl.add(image, { opacity: [0, 1], translateX: [40, 0], duration: 800 }, 100);
           observer.disconnect();

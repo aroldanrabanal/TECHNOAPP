@@ -239,25 +239,24 @@ export async function getIncomingFriendRequests(uid: string): Promise<IncomingFr
     .collection("friendRequests")
     .get();
 
-  return snapshot.docs
-    .map((doc) => {
+  const requests: IncomingFriendRequest[] = [];
+  for (const doc of snapshot.docs) {
       const data = doc.data() ?? {};
       const fromUid = String(data.fromUid ?? doc.id);
-      if (!fromUid) return null;
+      if (!fromUid) continue;
       const createdAtRaw = data.createdAt;
       const createdAt =
         createdAtRaw && typeof createdAtRaw === "object" && "toDate" in createdAtRaw
           ? (createdAtRaw as FirebaseFirestore.Timestamp).toDate().toISOString()
           : undefined;
-      return {
+      requests.push({
         fromUid,
         fromUsername: toNonEmptyString(data.fromUsername) || "usuario",
         fromPhotoURL: toNonEmptyString(data.fromPhotoURL),
         createdAt,
-      };
-    })
-    .filter((item): item is IncomingFriendRequest => Boolean(item))
-    .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+      });
+    }
+  return requests.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
 }
 
 export async function respondToFriendRequest(

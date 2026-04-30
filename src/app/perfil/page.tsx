@@ -92,6 +92,7 @@ export default function PerfilPage() {
 
   const toggleStyle = async (style: string) => {
     if (!user || !profile) return;
+    const currentUser = user;
     const current = new Set(profile.favoriteTechnoStyles ?? []);
     if (current.has(style)) {
       current.delete(style);
@@ -107,7 +108,7 @@ export default function PerfilPage() {
 
     try {
       setSavingStyles(true);
-      const token = await user.getIdToken();
+      const token = await currentUser.getIdToken();
       const response = await fetch("/api/profile", {
         method: "PATCH",
         headers: {

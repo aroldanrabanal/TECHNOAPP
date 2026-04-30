@@ -8,12 +8,23 @@ export interface EventInterestSummary {
   eventId: string;
   interested: boolean;
   interestedCount: number;
+  raInterestedCount: number;
+  totalInterestedCount: number;
 }
 
 function mapEventDocToEventItem(
   id: string,
   data: FirebaseFirestore.DocumentData
 ): EventItem {
+  const interestedCount =
+    typeof data.interestedCount === "number" && Number.isFinite(data.interestedCount)
+      ? data.interestedCount
+      : 0;
+  const raInterestedCount =
+    typeof data.raInterestedCount === "number" && Number.isFinite(data.raInterestedCount)
+      ? data.raInterestedCount
+      : 0;
+
   return {
     id,
     title: String(data.title ?? ""),
@@ -30,10 +41,9 @@ function mapEventDocToEventItem(
       ? data.aiTechnoStyles.map((style: unknown) => String(style))
       : [],
     raLink: String(data.raLink ?? ""),
-    interestedCount:
-      typeof data.interestedCount === "number" && Number.isFinite(data.interestedCount)
-        ? data.interestedCount
-        : 0,
+    interestedCount,
+    raInterestedCount,
+    totalInterestedCount: interestedCount + raInterestedCount,
     createdAt:
       data.createdAt && typeof data.createdAt === "object" && "toDate" in data.createdAt
         ? data.createdAt.toDate().toISOString()
@@ -69,23 +79,38 @@ function getInterestedCount(data: FirebaseFirestore.DocumentData | undefined) {
   return typeof count === "number" && Number.isFinite(count) ? count : 0;
 }
 
+function getRaInterestedCount(data: FirebaseFirestore.DocumentData | undefined) {
+  const count = data?.raInterestedCount;
+
+  return typeof count === "number" && Number.isFinite(count) ? count : 0;
+}
+
 export async function getEventInterestSummary(
   eventId: string,
   userId?: string,
-  knownInterestedCount?: number
+  knownInterestedCount?: number,
+  knownRaInterestedCount?: number
 ): Promise<EventInterestSummary | null> {
   const hasKnownCount =
     typeof knownInterestedCount === "number" &&
     Number.isFinite(knownInterestedCount) &&
     knownInterestedCount >= 0;
+  const hasKnownRaCount =
+    typeof knownRaInterestedCount === "number" &&
+    Number.isFinite(knownRaInterestedCount) &&
+    knownRaInterestedCount >= 0;
 
-  if (hasKnownCount) {
+  if (hasKnownCount && hasKnownRaCount) {
     const attendeeDoc = userId ? await attendeeRef(eventId, userId).get() : null;
+    const normalizedInterested = Math.floor(knownInterestedCount);
+    const normalizedRaInterested = Math.floor(knownRaInterestedCount);
 
     return {
       eventId,
       interested: attendeeDoc?.data()?.status === "interested",
-      interestedCount: Math.floor(knownInterestedCount),
+      interestedCount: normalizedInterested,
+      raInterestedCount: normalizedRaInterested,
+      totalInterestedCount: normalizedInterested + normalizedRaInterested,
     };
   }
 
@@ -103,6 +128,9 @@ export async function getEventInterestSummary(
     eventId,
     interested: attendeeDoc?.data()?.status === "interested",
     interestedCount: getInterestedCount(eventDoc.data()),
+    raInterestedCount: getRaInterestedCount(eventDoc.data()),
+    totalInterestedCount:
+      getInterestedCount(eventDoc.data()) + getRaInterestedCount(eventDoc.data()),
   };
 }
 
@@ -185,6 +213,9 @@ export async function setEventInterest({
       eventId,
       interested,
       interestedCount,
+      raInterestedCount: getRaInterestedCount(eventDoc.data()),
+      totalInterestedCount:
+        interestedCount + getRaInterestedCount(eventDoc.data()),
     };
   });
 }

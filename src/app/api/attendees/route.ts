@@ -103,9 +103,16 @@ export async function GET(request: NextRequest) {
   const interestedCountParam = request.nextUrl.searchParams
     .get("interestedCount")
     ?.trim();
+  const raInterestedCountParam = request.nextUrl.searchParams
+    .get("raInterestedCount")
+    ?.trim();
   const interestedCount =
     interestedCountParam && /^\d+$/.test(interestedCountParam)
       ? Number.parseInt(interestedCountParam, 10)
+      : undefined;
+  const raInterestedCount =
+    raInterestedCountParam && /^\d+$/.test(raInterestedCountParam)
+      ? Number.parseInt(raInterestedCountParam, 10)
       : undefined;
 
   if (!eventId) {
@@ -130,7 +137,12 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const summary = await getEventInterestSummary(eventId, userId, interestedCount);
+    const summary = await getEventInterestSummary(
+      eventId,
+      userId,
+      interestedCount,
+      raInterestedCount
+    );
 
     if (!summary) {
       return NextResponse.json(

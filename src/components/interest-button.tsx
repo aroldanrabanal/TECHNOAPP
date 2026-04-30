@@ -16,6 +16,7 @@ import { isDemoMocksEnabled } from "@/lib/runtime-flags";
 interface InterestButtonProps {
   eventId: string;
   initialInterestedCount: number;
+  initialRaInterestedCount?: number;
   useMockSource?: boolean;
 }
 
@@ -25,12 +26,15 @@ interface AttendeeResponse {
   attendee?: {
     interested: boolean;
     interestedCount: number;
+    raInterestedCount: number;
+    totalInterestedCount: number;
   };
 }
 
 export function InterestButton({
   eventId,
   initialInterestedCount,
+  initialRaInterestedCount = 0,
   useMockSource = false,
 }: InterestButtonProps) {
   const { user, loading } = useAuth();
@@ -66,6 +70,7 @@ export function InterestButton({
         const searchParams = new URLSearchParams({
           eventId,
           interestedCount: String(initialInterestedCount),
+          raInterestedCount: String(initialRaInterestedCount),
         });
         const response = await fetch(`/api/attendees?${searchParams}`, {
           headers: { Authorization: `Bearer ${token}` },
@@ -79,7 +84,7 @@ export function InterestButton({
         }
 
         setInterested(data.attendee.interested);
-        setInterestedCount(data.attendee.interestedCount);
+        setInterestedCount(data.attendee.totalInterestedCount);
       } catch {
         if (!ignore) setError("No se pudo cargar tu interés.");
       }
@@ -87,10 +92,11 @@ export function InterestButton({
 
     loadInterest();
     return () => { ignore = true; };
-  }, [eventId, initialInterestedCount, useMockSource, user]);
+  }, [eventId, initialInterestedCount, initialRaInterestedCount, useMockSource, user]);
 
   const handleToggle = () => {
     if (!user) return;
+    const currentUser = user;
 
     setError(null);
     const nextInterested = !interested;
@@ -112,7 +118,7 @@ export function InterestButton({
           return;
         }
 
-        const token = await user.getIdToken();
+        const token = await currentUser.getIdToken();
         const response = await fetch("/api/attendees", {
           method: "POST",
           headers: {
@@ -128,7 +134,7 @@ export function InterestButton({
         }
 
         setInterested(data.attendee.interested);
-        setInterestedCount(data.attendee.interestedCount);
+        setInterestedCount(data.attendee.totalInterestedCount);
       } catch {
         setError("No se pudo guardar tu interés. Intenta de nuevo.");
       }

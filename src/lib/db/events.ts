@@ -12,6 +12,10 @@ import { isDemoMocksEnabled } from "@/lib/runtime-flags";
 
 function mapEventDoc(data: FirebaseFirestore.DocumentData): EventItem {
   const venue = getVenueDisplayName(String(data.venue ?? ""));
+  const interestedCount =
+    typeof data.interestedCount === "number" ? data.interestedCount : 0;
+  const raInterestedCount =
+    typeof data.raInterestedCount === "number" ? data.raInterestedCount : 0;
 
   return {
     id: String(data.id ?? ""),
@@ -30,8 +34,9 @@ function mapEventDoc(data: FirebaseFirestore.DocumentData): EventItem {
         ? [String(data.aiTechnoStyle)]
         : [],
     raLink: String(data.raLink ?? ""),
-    interestedCount:
-      typeof data.interestedCount === "number" ? data.interestedCount : 0,
+    interestedCount,
+    raInterestedCount,
+    totalInterestedCount: interestedCount + raInterestedCount,
     createdAt: data.createdAt?.toDate
       ? data.createdAt.toDate().toISOString()
       : undefined,
@@ -470,6 +475,12 @@ export async function upsertEvents(events: EventItem[]): Promise<void> {
         djs: event.djs,
         aiTechnoStyles: event.aiTechnoStyles ?? [],
         raLink: event.raLink,
+        raInterestedCount:
+          typeof event.raInterestedCount === "number" &&
+          Number.isFinite(event.raInterestedCount) &&
+          event.raInterestedCount >= 0
+            ? Math.floor(event.raInterestedCount)
+            : 0,
         updatedAt: FieldValue.serverTimestamp(),
         createdAt: FieldValue.serverTimestamp(),
       },
@@ -502,4 +513,89 @@ export async function upsertEvents(events: EventItem[]): Promise<void> {
   await batch.commit();
   revalidateTag("events", "max");
   revalidateTag("venues", "max");
+}
+
+export async function backfillRaInterestedCounts(
+  events: Pick<EventItem, "id" | "raLink" | "raInterestedCount">[]
+): Promise<number> {
+  if (events.length === 0) {
+    return 0;
+  }
+
+  const byId = new Map<string, number>();
+  const byRaLink = new Map<string, number>();
+
+  for (const event of events) {
+    const normalizedCount =
+      typeof event.raInterestedCount === "number" &&
+      Number.isFinite(event.raInterestedCount) &&
+      event.raInterestedCount >= 0
+        ? Math.floor(event.raInterestedCount)
+        : 0;
+    byId.set(event.id, normalizedCount);
+    if (event.raLink.trim().length > 0) {
+      byRaLink.set(event.raLink.trim(), normalizedCount);
+    }
+  }
+
+  const snapshot = await adminDb
+    .collection("events")
+    .select("id", "raLink", "raInterestedCount")
+    .get();
+
+  let updated = 0;
+  let batch = adminDb.batch();
+  let opCount = 0;
+
+  const commitBatch = async () => {
+    if (opCount === 0) {
+      return;
+    }
+    await batch.commit();
+    updated += opCount;
+    batch = adminDb.batch();
+    opCount = 0;
+  };
+
+  for (const doc of snapshot.docs) {
+    const data = doc.data();
+    const id = typeof data.id === "string" ? data.id : doc.id;
+    const raLink = typeof data.raLink === "string" ? data.raLink.trim() : "";
+    const nextCount = byId.get(id) ?? (raLink ? byRaLink.get(raLink) : undefined);
+
+    if (typeof nextCount !== "number") {
+      continue;
+    }
+
+    const currentCount =
+      typeof data.raInterestedCount === "number" && Number.isFinite(data.raInterestedCount)
+        ? data.raInterestedCount
+        : 0;
+
+    if (currentCount === nextCount) {
+      continue;
+    }
+
+    batch.set(
+      doc.ref,
+      {
+        raInterestedCount: nextCount,
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+    opCount += 1;
+
+    if (opCount >= 450) {
+      await commitBatch();
+    }
+  }
+
+  await commitBatch();
+
+  if (updated > 0) {
+    revalidateTag("events", "max");
+  }
+
+  return updated;
 }

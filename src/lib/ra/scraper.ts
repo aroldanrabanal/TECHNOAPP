@@ -24,6 +24,7 @@ query GetEventListings($filters: FilterInputDtoInput, $pageSize: Int, $page: Int
         title
         date
         contentUrl
+        interestedCount
         images {
           filename
         }
@@ -60,6 +61,7 @@ interface EventListingsQueryData {
         title: string;
         date: string;
         contentUrl: string;
+        interestedCount?: number | null;
         images?: Array<{ filename?: string | null }> | null;
         venue?: { name?: string | null } | null;
         artists?: Array<{ name?: string | null }> | null;
@@ -151,6 +153,12 @@ export async function scrapePragueEventsFromRA(): Promise<EventItem[]> {
       description: `${event.title} at ${venue}`.trim(),
       djs,
       raLink: `https://ra.co${event.contentUrl}`,
+      raInterestedCount:
+        typeof event.interestedCount === "number" &&
+        Number.isFinite(event.interestedCount) &&
+        event.interestedCount >= 0
+          ? Math.floor(event.interestedCount)
+          : 0,
     };
   });
 }

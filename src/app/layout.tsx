@@ -5,7 +5,6 @@ import "./globals.css";
 import { CyberBackground } from "@/components/cyber-background";
 import { CyberCursor } from "@/components/cyber-cursor";
 import { MainMenu } from "@/components/main-menu";
-import { getDataSourceModeFromCookies } from "@/lib/data-source-mode";
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
@@ -28,8 +27,6 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const dataSourceMode = await getDataSourceModeFromCookies();
-
   return (
     <html
       lang="es"
@@ -39,7 +36,7 @@ export default async function RootLayout({
         <CyberBackground />
         <CyberCursor />
         <div className="relative z-10 flex min-h-full flex-col">
-          <MainMenu initialDataSourceMode={dataSourceMode} />
+          <MainMenu />
           <div className="flex-1 pt-20">{children}</div>
         </div>
       </body>

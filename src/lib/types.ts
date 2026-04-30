@@ -20,6 +20,8 @@ export interface EventItem {
   imageUrl?: string;
   raLink: string;
   interestedCount?: number;
+  raInterestedCount?: number;
+  totalInterestedCount?: number;
   createdAt?: string;
 }
 

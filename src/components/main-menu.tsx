@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Moon, Sun } from "lucide-react";
-import type { DataSourceMode } from "@/lib/data-source-mode";
 import { useAuth } from "@/hooks/use-auth";
+import { isAdminEmail } from "@/lib/admin/access";
+import Swal from "sweetalert2";
 
 const menuItems = [
   { href: "/", label: "Principal" },
@@ -16,20 +17,20 @@ const menuItems = [
   { href: "/perfil", label: "Perfil" },
 ];
 
-export function MainMenu({ initialDataSourceMode }: { initialDataSourceMode: DataSourceMode }) {
+export function MainMenu() {
   const pathname = usePathname();
-  const router = useRouter();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const [isLight, setIsLight] = useState(() => {
     if (typeof window === "undefined") {
       return false;
     }
     return window.localStorage.getItem("technoapp-theme") === "light";
   });
-  const [dataSourceMode, setDataSourceMode] =
-    useState<DataSourceMode>(initialDataSourceMode);
-  const [isSwitchingDataSource, setIsSwitchingDataSource] = useState(false);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
+  const isAdmin = isAdminEmail(user?.email);
+  const visibleMenuItems = isAdmin
+    ? [...menuItems, { href: "/admin", label: "Admin" }]
+    : menuItems;
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", isLight ? "light" : "dark");
@@ -42,27 +43,41 @@ export function MainMenu({ initialDataSourceMode }: { initialDataSourceMode: Dat
     window.localStorage.setItem("technoapp-theme", next ? "light" : "dark");
   };
 
-  const toggleDataSource = async () => {
-    const nextMode: DataSourceMode = dataSourceMode === "mock" ? "db" : "mock";
-    setIsSwitchingDataSource(true);
+  const handleLogout = async () => {
+    const result = await Swal.fire({
+      title: "Cerrar sesion",
+      text: "¿Seguro que quieres desloguearte?",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Si, salir",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#00e5ff",
+      cancelButtonColor: "#ff00aa",
+      background: "#08081f",
+      color: "#e6fbff",
+    });
+
+    if (!result.isConfirmed) {
+      return;
+    }
 
     try {
-      const response = await fetch("/api/dev/data-source", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: nextMode }),
+      await logout();
+      await Swal.fire({
+        title: "Sesion cerrada",
+        icon: "success",
+        timer: 1200,
+        showConfirmButton: false,
+        background: "#08081f",
+        color: "#e6fbff",
       });
-
-      if (!response.ok) {
-        throw new Error("No se pudo cambiar la fuente de datos.");
-      }
-
-      setDataSourceMode(nextMode);
-      router.refresh();
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setIsSwitchingDataSource(false);
+    } catch {
+      await Swal.fire({
+        title: "No se pudo cerrar sesion",
+        icon: "error",
+        background: "#08081f",
+        color: "#e6fbff",
+      });
     }
   };
 
@@ -71,11 +86,12 @@ export function MainMenu({ initialDataSourceMode }: { initialDataSourceMode: Dat
       setPendingRequestsCount(0);
       return;
     }
+    const currentUser = user;
     let ignore = false;
 
     async function loadPendingRequests() {
       try {
-        const token = await user.getIdToken();
+        const token = await currentUser.getIdToken();
         const response = await fetch("/api/friends/requests", {
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -127,7 +143,7 @@ export function MainMenu({ initialDataSourceMode }: { initialDataSourceMode: Dat
                 "linear-gradient(120deg, rgba(255,0,170,0.08), transparent 36%, rgba(0,229,255,0.09))",
             }}
           />
-        {menuItems.map((item) => (
+        {visibleMenuItems.map((item) => (
           <Link
             key={item.href}
             href={item.href}
@@ -170,26 +186,25 @@ export function MainMenu({ initialDataSourceMode }: { initialDataSourceMode: Dat
           />
           <button
             type="button"
-            onClick={toggleDataSource}
-            disabled={isSwitchingDataSource}
-            className={`cyber-btn px-3 py-2 text-[10px] ${
-              dataSourceMode === "mock" ? "cyber-btn-primary" : ""
-            }`}
-            aria-label="Cambiar fuente de datos entre mock y base de datos"
-          >
-            {dataSourceMode === "mock" ? "Mocks" : "BBDD"}
-          </button>
-          <button
-            type="button"
             onClick={toggleTheme}
             className="flex h-8 w-8 items-center justify-center rounded-full border border-[#00e5ff40] bg-[#00e5ff14] text-[#00e5ff] transition hover:bg-[#00e5ff2a]"
             aria-label="Cambiar tema claro/oscuro"
           >
             {isLight ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
           </button>
-          <Link href="/login" className="cyber-btn px-4 py-2 text-[10px]">
-            Login
-          </Link>
+          {user ? (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="cyber-btn px-4 py-2 text-[10px]"
+            >
+              Logout
+            </button>
+          ) : (
+            <Link href="/login" className="cyber-btn px-4 py-2 text-[10px]">
+              Login
+            </Link>
+          )}
         </div>
       </nav>
     </header>

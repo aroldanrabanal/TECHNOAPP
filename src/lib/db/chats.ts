@@ -90,18 +90,18 @@ export async function listUserChats(currentUid: string): Promise<ChatListItem[]>
     .limit(100)
     .get();
 
-  return snapshot.docs
-    .map((doc) => {
+  const items: ChatListItem[] = [];
+  for (const doc of snapshot.docs) {
       const data = doc.data() ?? {};
       const participantUids = Array.isArray(data.participantUids)
         ? (data.participantUids as unknown[]).map((item) => String(item))
         : [];
       const friendUid = participantUids.find((uid) => uid !== currentUid);
-      if (!friendUid) return null;
+      if (!friendUid) continue;
       const participants = (data.participants ?? {}) as Record<string, unknown>;
       const friendData = (participants[friendUid] ?? {}) as Record<string, unknown>;
 
-      return {
+      items.push({
         chatId: doc.id,
         friend: {
           uid: friendUid,
@@ -110,10 +110,9 @@ export async function listUserChats(currentUid: string): Promise<ChatListItem[]>
         },
         lastMessageText: toNonEmptyString(data.lastMessageText),
         lastMessageAt: toIsoDate(data.lastMessageAt),
-      };
-    })
-    .filter((item): item is ChatListItem => Boolean(item))
-    .sort((a, b) => (b.lastMessageAt ?? "").localeCompare(a.lastMessageAt ?? ""));
+      });
+    }
+  return items.sort((a, b) => (b.lastMessageAt ?? "").localeCompare(a.lastMessageAt ?? ""));
 }
 
 async function validateChatParticipant(chatId: string, currentUid: string) {

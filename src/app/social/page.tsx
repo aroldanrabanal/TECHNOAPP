@@ -41,13 +41,14 @@ export default function SocialPage() {
 
   useEffect(() => {
     if (!user) return;
+    const currentUser = user;
     let ignore = false;
 
     async function loadUsers() {
       try {
         setLoadingUsers(true);
         setError(null);
-        const token = await user.getIdToken();
+        const token = await currentUser.getIdToken();
         const [usersResponse, requestsResponse, friendsResponse] = await Promise.all([
           fetch("/api/social/users", {
             headers: { Authorization: `Bearer ${token}` },
@@ -124,6 +125,7 @@ export default function SocialPage() {
 
   const sendRequest = async (toUid: string) => {
     if (!user) return;
+    const currentUser = user;
     setUsers((current) =>
       current.map((candidate) =>
         candidate.uid === toUid
@@ -132,7 +134,7 @@ export default function SocialPage() {
       )
     );
     try {
-      const token = await user.getIdToken();
+      const token = await currentUser.getIdToken();
       await fetch("/api/friends/request", {
         method: "POST",
         headers: {
@@ -155,6 +157,7 @@ export default function SocialPage() {
 
   const respondRequest = async (fromUid: string, action: "accept" | "reject") => {
     if (!user) return;
+    const currentUser = user;
     const previous = incomingRequests;
     setIncomingRequests((current) => current.filter((request) => request.fromUid !== fromUid));
     if (action === "accept") {
@@ -182,7 +185,7 @@ export default function SocialPage() {
       }
     }
     try {
-      const token = await user.getIdToken();
+      const token = await currentUser.getIdToken();
       const response = await fetch("/api/friends/request/respond", {
         method: "POST",
         headers: {
@@ -212,6 +215,7 @@ export default function SocialPage() {
 
   const removeFriendship = async (friendUid: string) => {
     if (!user) return;
+    const currentUser = user;
     const previousFriends = friends;
     setFriends((current) => current.filter((friend) => friend.uid !== friendUid));
     setUsers((current) =>
@@ -222,7 +226,7 @@ export default function SocialPage() {
       )
     );
     try {
-      const token = await user.getIdToken();
+      const token = await currentUser.getIdToken();
       const response = await fetch("/api/friends", {
         method: "DELETE",
         headers: {

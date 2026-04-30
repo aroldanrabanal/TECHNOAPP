@@ -195,7 +195,7 @@ export function EventCard({ event }: EventCardProps) {
           <div className="mt-4 flex items-center gap-2">
             <span className="hud-badge hud-badge-magenta">
               <span className="inline-block h-1 w-1 animate-pulse rounded-full bg-[#ff00aa]" />
-              {event.interestedCount ?? 0} interesados
+              {event.totalInterestedCount ?? event.interestedCount ?? 0} interesados
             </span>
             <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#00e5ff7f]">
               click para ver mas
