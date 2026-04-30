@@ -11,20 +11,31 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
-if (typeof window !== "undefined") {
+function getClientApp() {
   const missing = Object.entries(firebaseConfig)
     .filter(([, value]) => !value)
     .map(([key]) => key);
 
   if (missing.length > 0) {
-    console.warn(
-      `Firebase config incompleto en cliente. Faltan: ${missing.join(", ")}`
+    throw new Error(
+      `Missing Firebase client env vars. Set: ${missing.join(", ")}`
     );
   }
+
+  return getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 }
 
-const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+// Lazily resolve Firebase services to avoid server-side prerender crashes.
+export const auth = new Proxy({} as ReturnType<typeof getAuth>, {
+  get(_target, prop, receiver) {
+    return Reflect.get(getAuth(getClientApp()) as object, prop, receiver);
+  },
+});
 
-export const auth = getAuth(app);
-export const db = getFirestore(app);
+export const db = new Proxy({} as ReturnType<typeof getFirestore>, {
+  get(_target, prop, receiver) {
+    return Reflect.get(getFirestore(getClientApp()) as object, prop, receiver);
+  },
+});
+
 export const googleProvider = new GoogleAuthProvider();
