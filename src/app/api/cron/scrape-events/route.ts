@@ -1,21 +1,29 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { scrapePragueEventsFromRA } from "@/lib/ra/scraper";
 import { upsertEvents } from "@/lib/db/events";
 import { classifyTechnoStyle } from "@/lib/ai/classify-techno-style";
+import { DATA_SOURCE_COOKIE, normalizeDataSourceMode } from "@/lib/data-source-mode";
 import { isDemoMocksEnabled } from "@/lib/runtime-flags";
 
-export const dynamic = "force-static";
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+export const fetchCache = "force-no-store";
 
 export async function GET() {
-  if (isDemoMocksEnabled) {
+  const cookieStore = await cookies();
+  const modeFromCookie = normalizeDataSourceMode(
+    cookieStore.get(DATA_SOURCE_COOKIE)?.value
+  );
+
+  if (isDemoMocksEnabled || modeFromCookie === "mock") {
     return NextResponse.json({
       ok: true,
       totalScraped: 0,
       totalUpserted: 0,
       aiClassificationEnabled: false,
       aiProvider: "demo",
-      message: "Modo demo: scraping desactivado.",
+      message: "Modo demo/dev: scraping desactivado.",
     });
   }
 

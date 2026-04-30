@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 
 import type { EventItem } from "@/lib/types";
 import { EventStyleBadge } from "@/components/event-style-badge";
@@ -14,7 +14,30 @@ interface EventCardProps {
 
 export function EventCard({ event }: EventCardProps) {
   const cardRef = useRef<HTMLElement>(null);
+  const frameRef = useRef<number | null>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
+  const [isReducedMotion, setIsReducedMotion] = useState(false);
+  const [isFlipped, setIsFlipped] = useState(false);
+  const supportsPointerMotion = useMemo(
+    () =>
+      typeof window !== "undefined" &&
+      !window.matchMedia("(pointer: coarse)").matches,
+    []
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setIsReducedMotion(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => {
+      media.removeEventListener("change", update);
+      if (frameRef.current) {
+        cancelAnimationFrame(frameRef.current);
+      }
+    };
+  }, []);
 
   const eventDate = new Date(event.date);
   const formattedDate = Number.isNaN(eventDate.getTime())
@@ -29,108 +52,244 @@ export function EventCard({ event }: EventCardProps) {
   const handleMouseEnter = () => {
     const el = cardRef.current;
     if (!el) return;
-    hoverLift(el);
+    if (!isReducedMotion) {
+      hoverLift(el);
+    }
   };
 
   const handleMouseLeave = () => {
     const el = cardRef.current;
     if (!el) return;
+    if (frameRef.current) {
+      cancelAnimationFrame(frameRef.current);
+      frameRef.current = null;
+    }
+    el.style.setProperty("--card-tilt-x", "0deg");
+    el.style.setProperty("--card-tilt-y", "0deg");
+    el.style.setProperty("--card-glare-x", "50%");
+    el.style.setProperty("--card-glare-y", "50%");
+    el.style.setProperty("--card-glare-o", "0");
     hoverReset(el);
+  };
+
+  const handleMouseMove = (event: MouseEvent<HTMLElement>) => {
+    const el = cardRef.current;
+    if (!el || isReducedMotion || !supportsPointerMotion || isFlipped) return;
+    const rect = el.getBoundingClientRect();
+    const px = (event.clientX - rect.left) / rect.width;
+    const py = (event.clientY - rect.top) / rect.height;
+    const tiltY = (px - 0.5) * 16;
+    const tiltX = (0.5 - py) * 14;
+
+    if (frameRef.current) {
+      cancelAnimationFrame(frameRef.current);
+    }
+    frameRef.current = requestAnimationFrame(() => {
+      el.style.setProperty("--card-tilt-x", `${tiltX.toFixed(2)}deg`);
+      el.style.setProperty("--card-tilt-y", `${tiltY.toFixed(2)}deg`);
+      el.style.setProperty("--card-glare-x", `${(px * 100).toFixed(2)}%`);
+      el.style.setProperty("--card-glare-y", `${(py * 100).toFixed(2)}%`);
+      el.style.setProperty("--card-glare-o", "0.9");
+    });
+  };
+
+  const handleCardClick = (event: MouseEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+    if (target.closest("a,button")) return;
+    setIsFlipped((current) => !current);
   };
 
   return (
     <article
       ref={cardRef}
-      className="neon-panel corner-accent card-glow-border group cursor-pointer rounded-[1.75rem] p-5"
+      className="events-page-card neon-panel corner-accent card-glow-border group cursor-pointer rounded-[1.75rem] p-5"
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
+      onMouseMove={handleMouseMove}
+      onClick={handleCardClick}
+      style={{
+        transform:
+          "perspective(1200px) rotateX(var(--card-tilt-x, 0deg)) rotateY(var(--card-tilt-y, 0deg))",
+        transformStyle: "preserve-3d",
+        transition:
+          "box-shadow 260ms ease, border-color 260ms ease, transform 220ms ease",
+      }}
     >
-      <div className="relative mb-4 h-44 overflow-hidden rounded-2xl border border-[#00e5ff15] bg-[#040416]">
-        {!imgLoaded && <div className="skeleton absolute inset-0 bg-[#0d0d30]" />}
-        {event.imageUrl ? (
-          <Image
-            src={event.imageUrl}
-            alt={event.title}
-            fill
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 360px"
-            className={`object-cover transition-all duration-500 group-hover:scale-[1.06] ${
-              imgLoaded ? "opacity-100" : "opacity-0"
-            }`}
-            loading="lazy"
-            onLoad={() => setImgLoaded(true)}
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-xs uppercase tracking-[0.2em] text-[#00e5ff66]">
-            No image
-          </div>
-        )}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#030314cc] via-transparent to-transparent" />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 rounded-[1.75rem] opacity-[var(--card-glare-o,0)]"
+        style={{
+          background:
+            "radial-gradient(circle at var(--card-glare-x,50%) var(--card-glare-y,50%), rgba(255,255,255,0.22) 0%, rgba(0,229,255,0.12) 25%, transparent 60%)",
+          transition: "opacity 200ms ease",
+        }}
+      />
+      <div className="relative min-h-[32rem]" style={{ transformStyle: "preserve-3d" }}>
         <div
-          className="pointer-events-none absolute inset-0"
+          className="absolute inset-0 space-y-0"
           style={{
-            backgroundImage:
-              "repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0,229,255,0.02) 3px, rgba(0,229,255,0.02) 4px)",
+            backfaceVisibility: "hidden",
+            transform: isFlipped ? "rotateY(180deg)" : "rotateY(0deg)",
+            transition: "transform 520ms cubic-bezier(0.2, 0.7, 0.2, 1)",
           }}
-        />
-        <div className="absolute left-3 top-3">
-          <span className="hud-badge hud-badge-cyan">{formattedDate}</span>
-        </div>
-      </div>
+        >
+          <div className="relative mb-4 h-44 overflow-hidden rounded-2xl border border-[#00e5ff15] bg-[#040416]">
+            {!imgLoaded && <div className="skeleton absolute inset-0 bg-[#0d0d30]" />}
+            {event.imageUrl ? (
+              <Image
+                src={event.imageUrl}
+                alt={event.title}
+                fill
+                sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 360px"
+                className={`object-cover transition-all duration-500 group-hover:scale-[1.06] ${
+                  imgLoaded ? "opacity-100" : "opacity-0"
+                }`}
+                loading="lazy"
+                onLoad={() => setImgLoaded(true)}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center text-xs uppercase tracking-[0.2em] text-[#00e5ff66]">
+                No image
+              </div>
+            )}
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#030314cc] via-transparent to-transparent" />
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{
+                backgroundImage:
+                  "repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0,229,255,0.02) 3px, rgba(0,229,255,0.02) 4px)",
+              }}
+            />
+            <div className="absolute left-3 top-3">
+              <span className="hud-badge hud-badge-cyan">{formattedDate}</span>
+            </div>
+          </div>
 
-      {/* Top row */}
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1 min-w-0">
-          <h2
-            className="text-xl font-black uppercase leading-tight tracking-[-0.04em] text-white truncate"
-            style={{ fontFamily: "var(--font-orbitron)" }}
-          >
-            {event.title}
-          </h2>
-          <p
-            className="font-mono text-xs uppercase tracking-[0.18em]"
-            style={{ color: "#00e5ff99" }}
-          >
-            {event.venue || "Venue TBA"}
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0 space-y-1">
+              <h2
+                className="truncate text-xl leading-tight font-black tracking-[-0.04em] text-white uppercase"
+                style={{ fontFamily: "var(--font-orbitron)" }}
+              >
+                {event.title}
+              </h2>
+              <p
+                className="font-mono text-xs uppercase tracking-[0.18em]"
+                style={{ color: "#00e5ff99" }}
+              >
+                {event.venue || "Venue TBA"}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(event.aiTechnoStyles ?? []).map((s) => (
+                <EventStyleBadge key={s} style={s} />
+              ))}
+            </div>
+          </div>
+
+          <p className="mt-4 line-clamp-3 text-sm leading-6 text-[#ffffff66]">
+            {event.description}
           </p>
+
+          <div className="mt-4 flex items-center gap-2">
+            <span className="hud-badge hud-badge-magenta">
+              <span className="inline-block h-1 w-1 animate-pulse rounded-full bg-[#ff00aa]" />
+              {event.interestedCount ?? 0} interesados
+            </span>
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#00e5ff7f]">
+              click para ver mas
+            </span>
+          </div>
+
+          <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+            <Link
+              href={`/events/${event.id}`}
+              className="cyber-btn flex-1 text-center"
+              style={{ clipPath: "polygon(10px 0%, 100% 0%, calc(100% - 10px) 100%, 0% 100%)" }}
+            >
+              Ver detalle
+            </Link>
+            <a
+              href={event.raLink}
+              target="_blank"
+              rel="noreferrer"
+              className="cyber-btn cyber-btn-primary flex-1 text-center"
+              style={{ clipPath: "polygon(10px 0%, 100% 0%, calc(100% - 10px) 100%, 0% 100%)" }}
+            >
+              Comprar entradas
+            </a>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {(event.aiTechnoStyles ?? []).map((s) => (
-            <EventStyleBadge key={s} style={s} />
-          ))}
+
+        <div
+          className="absolute inset-0 flex flex-col rounded-[1.25rem] border border-[#00e5ff2b] bg-[#050518f4] p-5"
+          style={{
+            backfaceVisibility: "hidden",
+            transform: isFlipped ? "rotateY(0deg)" : "rotateY(-180deg)",
+            transition: "transform 520ms cubic-bezier(0.2, 0.7, 0.2, 1)",
+          }}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3
+                className="truncate text-xl leading-tight font-black tracking-[-0.04em] text-white uppercase"
+                style={{ fontFamily: "var(--font-orbitron)" }}
+              >
+                {event.title}
+              </h3>
+              <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.2em] text-[#00e5ff92]">
+                backstage details
+              </p>
+            </div>
+            <span className="hud-badge hud-badge-cyan">{formattedDate}</span>
+          </div>
+
+          <div className="mt-4">
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#ff00aaaf]">
+              djs
+            </p>
+            {event.djs.length > 0 ? (
+              <ul className="mt-2 space-y-1.5">
+                {event.djs.slice(0, 6).map((dj) => (
+                  <li key={dj} className="font-mono text-xs uppercase tracking-[0.14em] text-[#eafcffc7]">
+                    · {dj}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 font-mono text-xs uppercase tracking-[0.14em] text-[#ffffff66]">
+                Lineup pendiente
+              </p>
+            )}
+          </div>
+
+          <div className="mt-4 flex-1 overflow-auto rounded-xl border border-[#00e5ff1f] bg-[#0303148f] p-3">
+            <p className="text-sm leading-6 text-[#dbeeffba]">{event.description}</p>
+          </div>
+
+          <div className="mt-4 flex items-center justify-between">
+            <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ff85]">
+              click para volver
+            </span>
+            <div className="flex gap-2">
+              <Link
+                href={`/events/${event.id}`}
+                className="cyber-btn px-3 py-1.5 text-[10px]"
+              >
+                Ver detalle
+              </Link>
+              <a
+                href={event.raLink}
+                target="_blank"
+                rel="noreferrer"
+                className="cyber-btn cyber-btn-primary px-3 py-1.5 text-[10px]"
+              >
+                Comprar
+              </a>
+            </div>
+          </div>
         </div>
-      </div>
-
-      {/* Description */}
-      <p className="mt-4 line-clamp-3 text-sm leading-6 text-[#ffffff66]">
-        {event.description}
-      </p>
-
-      {/* Interest count */}
-      <div className="mt-4 flex items-center gap-2">
-        <span className="hud-badge hud-badge-magenta">
-          <span className="inline-block w-1 h-1 rounded-full bg-[#ff00aa] animate-pulse" />
-          {event.interestedCount ?? 0} interesados
-        </span>
-      </div>
-
-      {/* Actions */}
-      <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
-        <Link
-          href={`/events/${event.id}`}
-          className="cyber-btn flex-1 text-center"
-          style={{ clipPath: "polygon(10px 0%, 100% 0%, calc(100% - 10px) 100%, 0% 100%)" }}
-        >
-          Ver detalle
-        </Link>
-        <a
-          href={event.raLink}
-          target="_blank"
-          rel="noreferrer"
-          className="cyber-btn cyber-btn-primary flex-1 text-center"
-          style={{ clipPath: "polygon(10px 0%, 100% 0%, calc(100% - 10px) 100%, 0% 100%)" }}
-        >
-          Comprar entradas
-        </a>
       </div>
     </article>
   );

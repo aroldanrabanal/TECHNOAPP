@@ -3,12 +3,14 @@ import Link from "next/link";
 interface EventsPaginationProps {
   currentPage: number;
   hasNextPage: boolean;
-  buildPageHref: (page: number) => string;
+  nextCursor?: string | null;
+  buildPageHref: (page: number, cursor?: string | null) => string;
 }
 
 export function EventsPagination({
   currentPage,
   hasNextPage,
+  nextCursor,
   buildPageHref,
 }: EventsPaginationProps) {
   return (
@@ -26,7 +28,7 @@ export function EventsPagination({
       </span>
 
       {hasNextPage ? (
-        <Link href={buildPageHref(currentPage + 1)} className="cyber-btn">
+        <Link href={buildPageHref(currentPage + 1, nextCursor)} className="cyber-btn">
           Siguiente
         </Link>
       ) : (

@@ -16,6 +16,7 @@ import { isDemoMocksEnabled } from "@/lib/runtime-flags";
 interface InterestButtonProps {
   eventId: string;
   initialInterestedCount: number;
+  useMockSource?: boolean;
 }
 
 interface AttendeeResponse {
@@ -30,6 +31,7 @@ interface AttendeeResponse {
 export function InterestButton({
   eventId,
   initialInterestedCount,
+  useMockSource = false,
 }: InterestButtonProps) {
   const { user, loading } = useAuth();
   const [interested, setInterested] = useState(false);
@@ -45,7 +47,7 @@ export function InterestButton({
     let ignore = false;
 
     async function loadInterest() {
-      if (isDemoMocksEnabled) {
+      if (useMockSource || isDemoMocksEnabled) {
         const localInterested = isInterestedInEvent(eventId);
         if (ignore) return;
         setInterested(localInterested);
@@ -61,7 +63,10 @@ export function InterestButton({
       try {
         setError(null);
         const token = await currentUser.getIdToken();
-        const searchParams = new URLSearchParams({ eventId });
+        const searchParams = new URLSearchParams({
+          eventId,
+          interestedCount: String(initialInterestedCount),
+        });
         const response = await fetch(`/api/attendees?${searchParams}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -82,7 +87,7 @@ export function InterestButton({
 
     loadInterest();
     return () => { ignore = true; };
-  }, [eventId, user]);
+  }, [eventId, initialInterestedCount, useMockSource, user]);
 
   const handleToggle = () => {
     if (!user) return;
@@ -100,7 +105,7 @@ export function InterestButton({
 
     startTransition(async () => {
       try {
-        if (isDemoMocksEnabled) {
+        if (useMockSource || isDemoMocksEnabled) {
           setInterestedInEvent(eventId, nextInterested);
           setInterested(nextInterested);
           setInterestedCount(Math.max(0, initialInterestedCount + (nextInterested ? 1 : 0)));

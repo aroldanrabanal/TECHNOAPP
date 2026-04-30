@@ -56,8 +56,8 @@ function getMockVenues(): VenueItem[] {
   );
 }
 
-async function _getActiveVenues(): Promise<VenueItem[]> {
-  if (process.env.NODE_ENV === "development" || isDemoMocksEnabled) {
+async function _getActiveVenues(useMocks = false): Promise<VenueItem[]> {
+  if (useMocks) {
     return getMockVenues();
   }
 
@@ -74,7 +74,7 @@ async function _getActiveVenues(): Promise<VenueItem[]> {
 // Las venues cambian muy poco — se cachean 1 hora.
 // Si añades una sala nueva y no aparece, espera 1h o haz redeploy en Vercel.
 export const getActiveVenues = unstable_cache(
-  _getActiveVenues,
+  async (useMocks = isDemoMocksEnabled) => _getActiveVenues(useMocks),
   ["active-venues"],
   { revalidate: 3600, tags: ["venues"] }
 );

@@ -8,6 +8,7 @@ import { GlitchText } from "@/components/glitch-text";
 import { useAuth } from "@/hooks/use-auth";
 import { upsertLocalProfileFromAuthUser } from "@/lib/local-storage/demo-profile";
 import { isProfileLocalOnly } from "@/lib/runtime-flags";
+import { TECHNO_STYLE_OPTIONS } from "@/lib/techno-styles";
 
 interface ProfileResponse {
   ok: boolean;
@@ -20,6 +21,7 @@ interface ProfileResponse {
     email: string;
     friendsCount: number;
     interestedEventsCount: number;
+    favoriteTechnoStyles: string[];
   };
 }
 
@@ -28,6 +30,7 @@ export default function PerfilPage() {
   const [profile, setProfile] = useState<ProfileResponse["profile"] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(false);
+  const [savingStyles, setSavingStyles] = useState(false);
 
   useEffect(() => {
     if (!user) {
@@ -86,6 +89,42 @@ export default function PerfilPage() {
       ignore = true;
     };
   }, [user]);
+
+  const toggleStyle = async (style: string) => {
+    if (!user || !profile) return;
+    const current = new Set(profile.favoriteTechnoStyles ?? []);
+    if (current.has(style)) {
+      current.delete(style);
+    } else {
+      current.add(style);
+    }
+    const nextStyles = Array.from(current);
+    setProfile({ ...profile, favoriteTechnoStyles: nextStyles });
+
+    if (isProfileLocalOnly) {
+      return;
+    }
+
+    try {
+      setSavingStyles(true);
+      const token = await user.getIdToken();
+      const response = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ favoriteTechnoStyles: nextStyles }),
+      });
+      if (!response.ok) {
+        throw new Error("No se pudo guardar.");
+      }
+    } catch {
+      setError("No se pudieron guardar los estilos favoritos.");
+    } finally {
+      setSavingStyles(false);
+    }
+  };
 
   if (!loading && !user) {
     return (
@@ -178,6 +217,36 @@ export default function PerfilPage() {
                   <p className="mt-1 text-base font-bold text-white">
                     {profile.interestedEventsCount}
                   </p>
+                </div>
+
+                <div className="rounded-xl border border-[#00e5ff33] bg-[#00e5ff0d] p-4 sm:col-span-2">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ff99]">
+                    Estilos techno favoritos
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {TECHNO_STYLE_OPTIONS.map((style) => {
+                      const active = profile.favoriteTechnoStyles?.includes(style);
+                      return (
+                        <button
+                          key={style}
+                          type="button"
+                          onClick={() => void toggleStyle(style)}
+                          className={`rounded-full px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] transition ${
+                            active
+                              ? "border border-[#ff00aa88] bg-[#ff00aa26] text-[#ffd7f3]"
+                              : "border border-[#00e5ff44] bg-[#00e5ff12] text-[#99f0ff]"
+                          }`}
+                        >
+                          {style}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {savingStyles && (
+                    <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.15em] text-[#00e5ff8a]">
+                      Guardando estilos...
+                    </p>
+                  )}
                 </div>
               </div>
             </div>

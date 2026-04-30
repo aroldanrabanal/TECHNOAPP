@@ -1,7 +1,7 @@
 import type { EventItem } from "@/lib/types";
 import { adminDb } from "@/lib/firebase/admin";
-import { FieldValue } from "firebase-admin/firestore";
-import { unstable_cache } from "next/cache";
+import { FieldPath, FieldValue } from "firebase-admin/firestore";
+import { revalidateTag, unstable_cache } from "next/cache";
 import {
   getVenueDisplayName,
   normalizeVenueName,
@@ -46,6 +46,16 @@ export interface EventFilters {
   date?: string;
   from?: string;
   to?: string;
+}
+
+interface EventCursor {
+  dateKey: string;
+  id: string;
+}
+
+export interface FilteredEventsPage {
+  events: EventItem[];
+  nextCursor: string | null;
 }
 
 function uniqueNonEmpty(values: Array<string | undefined>): string[] {
@@ -144,8 +154,34 @@ function sortEventsByDate(a: EventItem, b: EventItem): number {
   return a.date.localeCompare(b.date);
 }
 
-const useMockEventsInDev =
-  process.env.NODE_ENV === "development" || isDemoMocksEnabled;
+function encodeCursor(cursor: EventCursor): string {
+  return Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
+}
+
+function decodeCursor(value?: string): EventCursor | null {
+  if (!value) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(value, "base64url").toString("utf8")
+    ) as Partial<EventCursor>;
+
+    if (
+      typeof parsed?.dateKey === "string" &&
+      parsed.dateKey.length > 0 &&
+      typeof parsed?.id === "string" &&
+      parsed.id.length > 0
+    ) {
+      return { dateKey: parsed.dateKey, id: parsed.id };
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
 
 function getDevMockEvents(): EventItem[] {
   return mockEvents.slice().sort(sortEventsByDate);
@@ -153,8 +189,11 @@ function getDevMockEvents(): EventItem[] {
 
 // ─── QUERIES INTERNAS (sin caché) ────────────────────────────────────────────
 
-async function _getUpcomingEvents(limitCount = 100): Promise<EventItem[]> {
-  if (useMockEventsInDev) {
+async function _getUpcomingEvents(
+  limitCount = 100,
+  useMocks = false
+): Promise<EventItem[]> {
+  if (useMocks) {
     return getDevMockEvents().slice(0, limitCount);
   }
 
@@ -164,20 +203,34 @@ async function _getUpcomingEvents(limitCount = 100): Promise<EventItem[]> {
     .limit(limitCount)
     .get();
 
-  return snapshot.docs.map((doc) => mapEventDoc(doc.data())).sort(sortEventsByDate);
+  return snapshot.docs.map((doc) => mapEventDoc(doc.data()));
 }
 
 async function _getFilteredEvents(
   filters: EventFilters,
-  limitCount = 100
-): Promise<EventItem[]> {
+  limitCount = 100,
+  cursor?: string,
+  useMocks = false
+): Promise<FilteredEventsPage> {
   const venueSlugs = getNormalizedVenueSlugs(filters);
   const styles = getNormalizedStyles(filters);
+  const decodedCursor = decodeCursor(cursor);
 
-  if (useMockEventsInDev) {
-    return getDevMockEvents()
+  if (useMocks) {
+    const filtered = getDevMockEvents()
       .filter((event) => eventMatchesFilters(event, filters))
-      .slice(0, limitCount);
+      .slice(0, limitCount + 1);
+    const events = filtered.slice(0, limitCount);
+    const lastEvent = events.at(-1);
+    const hasNext = filtered.length > limitCount;
+
+    return {
+      events,
+      nextCursor:
+        hasNext && lastEvent
+          ? encodeCursor({ dateKey: toDateKey(lastEvent.date), id: lastEvent.id })
+          : null,
+    };
   }
 
   try {
@@ -209,11 +262,30 @@ async function _getFilteredEvents(
       }
     }
 
-    const snapshot = await query.orderBy("dateKey", "asc").limit(limitCount).get();
+    query = query
+      .orderBy("dateKey", "asc")
+      .orderBy(FieldPath.documentId(), "asc");
 
-    return snapshot.docs
-      .map((doc) => mapEventDoc(doc.data()))
-      .sort(sortEventsByDate);
+    if (decodedCursor) {
+      query = query.startAfter(decodedCursor.dateKey, decodedCursor.id);
+    }
+
+    const snapshot = await query.limit(limitCount + 1).get();
+    const docs = snapshot.docs;
+    const hasNext = docs.length > limitCount;
+    const pageDocs = hasNext ? docs.slice(0, limitCount) : docs;
+    const events = pageDocs.map((doc) => mapEventDoc(doc.data()));
+    const lastDoc = pageDocs.at(-1);
+
+    return {
+      events,
+      nextCursor: hasNext
+        ? encodeCursor({
+            dateKey: String(lastDoc?.get("dateKey") ?? ""),
+            id: String(lastDoc?.id ?? ""),
+          })
+        : null,
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     const missingIndex = message.includes("FAILED_PRECONDITION");
@@ -222,22 +294,37 @@ async function _getFilteredEvents(
       throw error;
     }
 
+    console.warn("Missing Firestore index for event filters; using bounded fallback.");
+
     const fallbackSnapshot = await adminDb
       .collection("events")
       .orderBy("dateKey", "asc")
-      .limit(Math.max(limitCount * 10, 500))
+      .limit(Math.max(limitCount * 2, 100))
       .get();
 
-    return fallbackSnapshot.docs
+    const filtered = fallbackSnapshot.docs
       .map((doc) => mapEventDoc(doc.data()))
       .filter((event) => eventMatchesFilters(event, filters))
-      .sort(sortEventsByDate)
-      .slice(0, limitCount);
+      .slice(0, limitCount + 1);
+    const events = filtered.slice(0, limitCount);
+    const lastEvent = events.at(-1);
+    const hasNext = filtered.length > limitCount;
+
+    return {
+      events,
+      nextCursor:
+        hasNext && lastEvent
+          ? encodeCursor({ dateKey: toDateKey(lastEvent.date), id: lastEvent.id })
+          : null,
+    };
   }
 }
 
-async function _getAvailableStyles(limitCount = 400): Promise<string[]> {
-  if (useMockEventsInDev) {
+async function _getAvailableStyles(
+  limitCount = 400,
+  useMocks = false
+): Promise<string[]> {
+  if (useMocks) {
     const uniqueStyles = new Set<string>();
 
     for (const event of getDevMockEvents().slice(0, limitCount)) {
@@ -258,7 +345,8 @@ async function _getAvailableStyles(limitCount = 400): Promise<string[]> {
 
   const snapshot = await adminDb
     .collection("events")
-    .orderBy("date", "asc")
+    .orderBy("dateKey", "asc")
+    .select("aiTechnoStyles")
     .limit(limitCount)
     .get();
 
@@ -282,8 +370,11 @@ async function _getAvailableStyles(limitCount = 400): Promise<string[]> {
   return Array.from(uniqueStyles).sort((a, b) => a.localeCompare(b));
 }
 
-async function _getEventById(id: string): Promise<EventItem | null> {
-  if (useMockEventsInDev) {
+async function _getEventById(
+  id: string,
+  useMocks = false
+): Promise<EventItem | null> {
+  if (useMocks) {
     return getDevMockEvents().find((event) => event.id === id) ?? null;
   }
 
@@ -305,26 +396,33 @@ async function _getEventById(id: string): Promise<EventItem | null> {
 //   3600 = 1 hora (eventos que casi no cambian)
 
 export const getUpcomingEvents = unstable_cache(
-  _getUpcomingEvents,
+  async (limitCount = 100, useMocks = isDemoMocksEnabled) =>
+    _getUpcomingEvents(limitCount, useMocks),
   ["upcoming-events"],
   { revalidate: 600, tags: ["events"] }
 );
 
 export const getFilteredEvents = unstable_cache(
-  async (filters: EventFilters, limitCount = 100) =>
-    _getFilteredEvents(filters, limitCount),
+  async (
+    filters: EventFilters,
+    limitCount = 100,
+    cursor?: string,
+    useMocks = isDemoMocksEnabled
+  ) => _getFilteredEvents(filters, limitCount, cursor, useMocks),
   ["filtered-events"],
   { revalidate: 600, tags: ["events"] }
 );
 
 export const getAvailableStyles = unstable_cache(
-  _getAvailableStyles,
+  async (limitCount = 400, useMocks = isDemoMocksEnabled) =>
+    _getAvailableStyles(limitCount, useMocks),
   ["available-styles"],
   { revalidate: 3600, tags: ["events"] } // los estilos cambian muy poco
 );
 
 export const getEventById = unstable_cache(
-  async (id: string) => _getEventById(id),
+  async (id: string, useMocks = isDemoMocksEnabled) =>
+    _getEventById(id, useMocks),
   ["event-by-id"],
   { revalidate: 600, tags: ["events"] }
 );
@@ -402,4 +500,6 @@ export async function upsertEvents(events: EventItem[]): Promise<void> {
   }
 
   await batch.commit();
+  revalidateTag("events", "max");
+  revalidateTag("venues", "max");
 }

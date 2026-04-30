@@ -210,6 +210,11 @@ function FilterControls({
 
   return (
     <div className={`space-y-4 ${inDrawer ? "pb-2" : ""}`}>
+      <div className="rounded-xl border border-[#00e5ff1f] bg-[#030316b0] px-3 py-2">
+        <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#00e5ff9e]">
+          Refina tu noche: sala + estilo + fecha
+        </p>
+      </div>
       <div className="grid gap-3">
         <div className="space-y-1.5">
           <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#00e5ff99]">
@@ -265,7 +270,7 @@ function FilterControls({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 border-t border-[#00e5ff14] pt-3">
         <button
           type="button"
           className="cyber-btn h-8 px-3 text-[10px] tracking-[0.14em]"
@@ -390,18 +395,20 @@ export function FilterBar({
     <>
       <div className="sticky top-3 z-30 md:hidden">
         <Drawer open={mobileOpen} onOpenChange={setMobileOpen}>
-          <DrawerTrigger className="cyber-btn relative w-full justify-center transition-all duration-300">
-            <Filter className="size-4" />
-            Filtros
-            {activeFiltersCount > 0 && (
-              <span
-                className="absolute -right-2 -top-2 flex h-5 w-5 animate-pulse items-center justify-center rounded-full bg-[#ff00aa] text-[10px] font-bold text-white"
-                style={{ fontFamily: "var(--font-orbitron)" }}
-              >
-                {activeFiltersCount}
-              </span>
-            )}
-          </DrawerTrigger>
+          <div className="neon-panel rounded-2xl border border-[#00e5ff2a] p-2">
+            <DrawerTrigger className="cyber-btn relative w-full justify-center transition-all duration-300">
+              <Filter className="size-4" />
+              Filtros
+              {activeFiltersCount > 0 && (
+                <span
+                  className="absolute -right-2 -top-2 flex h-5 w-5 animate-pulse items-center justify-center rounded-full bg-[#ff00aa] text-[10px] font-bold text-white"
+                  style={{ fontFamily: "var(--font-orbitron)" }}
+                >
+                  {activeFiltersCount}
+                </span>
+              )}
+            </DrawerTrigger>
+          </div>
           <DrawerContent className="border-t border-[#00e5ff33] bg-[#050518f2]">
             <DrawerHeader>
               <DrawerTitle>Filtros de eventos</DrawerTitle>
@@ -432,25 +439,39 @@ export function FilterBar({
       </div>
 
       <div className="sticky top-4 z-20 hidden md:block space-y-2">
-        <button
-          type="button"
-          className="cyber-btn relative w-full justify-center"
-          onClick={() => setDesktopOpen((current) => !current)}
-        >
-          <Filter className="size-4" />
-          {desktopOpen ? "Ocultar filtros" : "Mostrar filtros"}
-          {desktopActiveFiltersCount > 0 && (
-            <span
-              className="absolute -right-2 -top-2 flex h-5 w-5 animate-pulse items-center justify-center rounded-full bg-[#ff00aa] text-[10px] font-bold text-white"
-              style={{ fontFamily: "var(--font-orbitron)" }}
-            >
-              {desktopActiveFiltersCount}
-            </span>
-          )}
-        </button>
+        <div className="rounded-3xl border border-[#00e5ff29] bg-[#030316cf] p-4">
+          <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-[#00e5ff87]">
+            Discovery filters
+          </p>
+          <h3
+            className="mt-2 text-lg font-black uppercase text-white"
+            style={{ fontFamily: "var(--font-orbitron)" }}
+          >
+            Encuentra tu
+            <br />
+            <span className="text-[#00e5ff]">evento ideal</span>
+          </h3>
+
+          <button
+            type="button"
+            className="cyber-btn relative mt-4 w-full justify-center"
+            onClick={() => setDesktopOpen((current) => !current)}
+          >
+            <Filter className="size-4" />
+            {desktopOpen ? "Ocultar filtros" : "Mostrar filtros"}
+            {desktopActiveFiltersCount > 0 && (
+              <span
+                className="absolute -right-2 -top-2 flex h-5 w-5 animate-pulse items-center justify-center rounded-full bg-[#ff00aa] text-[10px] font-bold text-white"
+                style={{ fontFamily: "var(--font-orbitron)" }}
+              >
+                {desktopActiveFiltersCount}
+              </span>
+            )}
+          </button>
+        </div>
 
         {desktopOpen ? (
-          <div className="neon-panel rounded-2xl p-4">
+          <div className="neon-panel rounded-3xl border border-[#00e5ff2b] p-4">
             <FilterControls
               venues={venues}
               styles={styles}

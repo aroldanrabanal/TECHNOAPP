@@ -7,8 +7,9 @@ import {
 } from "@/lib/db/attendees";
 import { adminAuth } from "@/lib/firebase/admin";
 
-export const dynamic = "force-static";
-export const revalidate = 3600;
+export const revalidate = 0;
+export const fetchCache = "force-no-store";
+export const dynamic = "force-dynamic";
 
 const attendeeRequestSchema = z.object({
   eventId: z.string().trim().min(1),
@@ -99,6 +100,13 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   const eventId = request.nextUrl.searchParams.get("eventId")?.trim();
+  const interestedCountParam = request.nextUrl.searchParams
+    .get("interestedCount")
+    ?.trim();
+  const interestedCount =
+    interestedCountParam && /^\d+$/.test(interestedCountParam)
+      ? Number.parseInt(interestedCountParam, 10)
+      : undefined;
 
   if (!eventId) {
     return NextResponse.json(
@@ -122,7 +130,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const summary = await getEventInterestSummary(eventId, userId);
+    const summary = await getEventInterestSummary(eventId, userId, interestedCount);
 
     if (!summary) {
       return NextResponse.json(

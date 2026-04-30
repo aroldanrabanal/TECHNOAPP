@@ -11,6 +11,7 @@ export interface DemoProfileSnapshot {
   email: string;
   friendsCount: number;
   interestedEventsCount: number;
+  favoriteTechnoStyles: string[];
 }
 
 function parseJson<T>(raw: string | null): T | null {
@@ -75,12 +76,32 @@ export function upsertLocalProfileFromAuthUser(user: {
     email: user.email ?? stored?.email ?? "",
     friendsCount: stored?.friendsCount ?? 0,
     interestedEventsCount: getLocalInterestIds().length,
+    favoriteTechnoStyles: stored?.favoriteTechnoStyles ?? [],
   };
 
   if (typeof window !== "undefined") {
     window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(next));
   }
 
+  return next;
+}
+
+export function setLocalFavoriteTechnoStyles(styles: string[]): DemoProfileSnapshot | null {
+  const profile = getLocalProfile();
+  if (!profile || typeof window === "undefined") return profile;
+
+  const next: DemoProfileSnapshot = {
+    ...profile,
+    favoriteTechnoStyles: Array.from(
+      new Set(
+        styles
+          .map((style) => style.trim())
+          .filter((style) => style.length > 0)
+      )
+    ),
+  };
+
+  window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(next));
   return next;
 }
 

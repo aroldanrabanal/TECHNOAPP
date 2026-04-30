@@ -1,10 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { getProfileSnapshot } from "@/lib/db/profile";
+import { getProfileSnapshot, setFavoriteTechnoStyles } from "@/lib/db/profile";
 import { adminAuth } from "@/lib/firebase/admin";
 
-export const dynamic = "force-static";
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 function isQuotaExceededError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error ?? "");
@@ -104,6 +103,61 @@ export async function GET(request: NextRequest) {
     console.error("Error loading profile:", error);
     return NextResponse.json(
       { ok: false, message: "No se pudo cargar el perfil." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  const token = getBearerToken(request);
+  if (!token) {
+    return NextResponse.json(
+      { ok: false, message: "Inicia sesion para editar tu perfil." },
+      { status: 401 }
+    );
+  }
+
+  let decodedToken;
+  try {
+    decodedToken = await adminAuth.verifyIdToken(token);
+  } catch {
+    return NextResponse.json(
+      { ok: false, message: "Sesion invalida." },
+      { status: 401 }
+    );
+  }
+
+  let payload: unknown;
+  try {
+    payload = await request.json();
+  } catch {
+    return NextResponse.json(
+      { ok: false, message: "Payload invalido." },
+      { status: 400 }
+    );
+  }
+
+  const favoriteTechnoStyles = Array.isArray((payload as { favoriteTechnoStyles?: unknown }).favoriteTechnoStyles)
+    ? ((payload as { favoriteTechnoStyles: unknown[] }).favoriteTechnoStyles as unknown[])
+    : null;
+
+  if (!favoriteTechnoStyles) {
+    return NextResponse.json(
+      { ok: false, message: "Debes enviar favoriteTechnoStyles." },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const savedStyles = await setFavoriteTechnoStyles(
+      decodedToken.uid,
+      favoriteTechnoStyles.map(String)
+    );
+    return NextResponse.json({ ok: true, favoriteTechnoStyles: savedStyles });
+  } catch (error) {
+    console.error("Error updating profile:", error);
+    return NextResponse.json(
+      { ok: false, message: "No se pudo actualizar el perfil." },
       { status: 500 }
     );
   }

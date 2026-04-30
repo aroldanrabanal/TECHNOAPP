@@ -8,6 +8,7 @@ import { GlitchText } from "@/components/glitch-text";
 import { InterestButton } from "@/components/interest-button";
 import { NeonDivider } from "@/components/neon-divider";
 import { getEventById } from "@/lib/db/events";
+import { getDataSourceModeFromCookies, isMockDataSource } from "@/lib/data-source-mode";
 import { mockEvents } from "@/lib/mocks/events";
 import { isDemoMocksEnabled } from "@/lib/runtime-flags";
 
@@ -16,8 +17,10 @@ interface EventDetailPageProps {
 }
 
 export default async function EventDetailPage({ params }: EventDetailPageProps) {
+  const dataSourceMode = await getDataSourceModeFromCookies();
+  const useMocks = isMockDataSource(dataSourceMode, isDemoMocksEnabled);
   const { id } = await params;
-  const event = await getEventById(id);
+  const event = await getEventById(id, useMocks);
 
   if (!event) {
     notFound();
@@ -78,7 +81,11 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
         </div>
       </AnimatedSection>
 
-      <InterestButton eventId={event.id} initialInterestedCount={event.interestedCount ?? 0} />
+      <InterestButton
+        eventId={event.id}
+        initialInterestedCount={event.interestedCount ?? 0}
+        useMockSource={useMocks}
+      />
 
       <section className="neon-panel rounded-2xl p-6">
         <h2 className="mb-3 font-mono text-xs uppercase tracking-[0.3em] text-[#00e5ff88]">DJs</h2>
