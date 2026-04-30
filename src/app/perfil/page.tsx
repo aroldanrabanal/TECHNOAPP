@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { GlitchText } from "@/components/glitch-text";
 import { useAuth } from "@/hooks/use-auth";
@@ -31,6 +31,13 @@ export default function PerfilPage() {
   const [error, setError] = useState<string | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [savingStyles, setSavingStyles] = useState(false);
+  const [styleSearch, setStyleSearch] = useState("");
+
+  const filteredStyleOptions = useMemo(() => {
+    const query = styleSearch.trim().toLowerCase();
+    if (!query) return TECHNO_STYLE_OPTIONS;
+    return TECHNO_STYLE_OPTIONS.filter((style) => style.toLowerCase().includes(query));
+  }, [styleSearch]);
 
   useEffect(() => {
     if (!user) {
@@ -224,8 +231,17 @@ export default function PerfilPage() {
                   <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ff99]">
                     Estilos techno favoritos
                   </p>
+                  <div className="mt-3">
+                    <input
+                      type="search"
+                      value={styleSearch}
+                      onChange={(event) => setStyleSearch(event.target.value)}
+                      placeholder="Buscar estilo..."
+                      className="w-full rounded-lg border border-[#00e5ff44] bg-[#05131c] px-3 py-2 font-mono text-xs text-white placeholder:text-[#00e5ff66] focus:border-[#00e5ff88] focus:outline-none"
+                    />
+                  </div>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {TECHNO_STYLE_OPTIONS.map((style) => {
+                    {filteredStyleOptions.map((style) => {
                       const active = profile.favoriteTechnoStyles?.includes(style);
                       return (
                         <button
@@ -243,6 +259,11 @@ export default function PerfilPage() {
                       );
                     })}
                   </div>
+                  {filteredStyleOptions.length === 0 ? (
+                    <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.15em] text-[#00e5ff8a]">
+                      No hay estilos que coincidan con la busqueda.
+                    </p>
+                  ) : null}
                   {savingStyles && (
                     <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.15em] text-[#00e5ff8a]">
                       Guardando estilos...

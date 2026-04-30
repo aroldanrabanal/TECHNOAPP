@@ -6,13 +6,17 @@ interface EventStyleBadgeProps {
 }
 
 export function EventStyleBadge({ style, className }: EventStyleBadgeProps) {
+  const label = style?.trim() || "Unknown Techno";
+
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.2em]",
+        "inline-flex max-w-full min-w-0 items-center px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.2em]",
+        "overflow-hidden text-ellipsis whitespace-nowrap",
         "rounded-sm",
         className
       )}
+      title={label}
       style={{
         fontFamily: "var(--font-orbitron)",
         color: "#ff00aa",
@@ -22,7 +26,7 @@ export function EventStyleBadge({ style, className }: EventStyleBadgeProps) {
         clipPath: "polygon(6px 0%, 100% 0%, calc(100% - 6px) 100%, 0% 100%)",
       }}
     >
-      {style?.trim() || "Unknown Techno"}
+      {label}
     </span>
   );
 }

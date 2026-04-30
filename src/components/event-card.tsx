@@ -7,9 +7,18 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { EventItem } from "@/lib/types";
 import { EventStyleBadge } from "@/components/event-style-badge";
 import { hoverLift, hoverReset } from "@/lib/animations";
+import { STYLE_DESCRIPTIONS } from "@/lib/ai/classify-techno-style";
 
 interface EventCardProps {
   event: EventItem;
+}
+
+function getStyleDescription(style: string): string {
+  if (style in STYLE_DESCRIPTIONS) {
+    return STYLE_DESCRIPTIONS[style as keyof typeof STYLE_DESCRIPTIONS];
+  }
+
+  return "Subestilo techno con personalidad propia en ritmo, textura y energia.";
 }
 
 export function EventCard({ event }: EventCardProps) {
@@ -48,6 +57,9 @@ export function EventCard({ event }: EventCardProps) {
         day: "2-digit",
         timeZone: "Europe/Prague",
       });
+  const styles = event.aiTechnoStyles ?? [];
+  const primaryStyle = styles[0];
+  const overflowStyles = Math.max(styles.length - 1, 0);
 
   const handleMouseEnter = () => {
     const el = cardRef.current;
@@ -127,7 +139,7 @@ export function EventCard({ event }: EventCardProps) {
       />
       <div className="relative min-h-[32rem]" style={{ transformStyle: "preserve-3d" }}>
         <div
-          className="absolute inset-0 space-y-0"
+          className="absolute inset-0 flex h-full flex-col"
           style={{
             backfaceVisibility: "hidden",
             transform: isFlipped ? "rotateY(180deg)" : "rotateY(0deg)",
@@ -181,28 +193,38 @@ export function EventCard({ event }: EventCardProps) {
                 {event.venue || "Venue TBA"}
               </p>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {(event.aiTechnoStyles ?? []).map((s) => (
-                <EventStyleBadge key={s} style={s} />
-              ))}
+            <div className="flex min-w-[9rem] flex-col items-end gap-2">
+              <div className="flex flex-wrap justify-end gap-1.5">
+                {styles.length === 0 ? (
+                  <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#00e5ff8f]">
+                    Sin estilo
+                  </span>
+                ) : (
+                  <>
+                    <EventStyleBadge style={primaryStyle} />
+                    {overflowStyles > 0 && (
+                      <span className="hud-badge hud-badge-cyan">+{overflowStyles}</span>
+                    )}
+                  </>
+                )}
+              </div>
+              <span className="hud-badge hud-badge-magenta">
+                <span className="inline-block h-1 w-1 animate-pulse rounded-full bg-[#ff00aa]" />
+                {event.totalInterestedCount ?? event.interestedCount ?? 0} interesados
+              </span>
             </div>
           </div>
 
-          <p className="mt-4 line-clamp-3 text-sm leading-6 text-[#ffffff66]">
-            {event.description}
-          </p>
-
-          <div className="mt-4 flex items-center gap-2">
-            <span className="hud-badge hud-badge-magenta">
-              <span className="inline-block h-1 w-1 animate-pulse rounded-full bg-[#ff00aa]" />
-              {event.totalInterestedCount ?? event.interestedCount ?? 0} interesados
-            </span>
-            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#00e5ff7f]">
-              click para ver mas
-            </span>
+          <div className="flex-1">
+            <p className="mt-4 line-clamp-3 text-sm leading-6 text-[#ffffff66]">{event.description}</p>
+            <div className="mt-4 flex items-center gap-2">
+              <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#00e5ff7f]">
+                click para ver mas
+              </span>
+            </div>
           </div>
 
-          <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+          <div className="mt-5 flex flex-col gap-2.5 sm:mt-auto sm:flex-row">
             <Link
               href={`/events/${event.id}`}
               className="cyber-btn flex-1 text-center"
@@ -230,42 +252,77 @@ export function EventCard({ event }: EventCardProps) {
             transition: "transform 520ms cubic-bezier(0.2, 0.7, 0.2, 1)",
           }}
         >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h3
-                className="truncate text-xl leading-tight font-black tracking-[-0.04em] text-white uppercase"
-                style={{ fontFamily: "var(--font-orbitron)" }}
-              >
-                {event.title}
-              </h3>
-              <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.2em] text-[#00e5ff92]">
-                backstage details
-              </p>
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3
+                  className="truncate text-xl leading-tight font-black tracking-[-0.04em] text-white uppercase"
+                  style={{ fontFamily: "var(--font-orbitron)" }}
+                >
+                  {event.title}
+                </h3>
+                <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.2em] text-[#00e5ff92]">
+                  backstage details
+                </p>
+              </div>
+              <span className="hud-badge hud-badge-cyan">{formattedDate}</span>
             </div>
-            <span className="hud-badge hud-badge-cyan">{formattedDate}</span>
-          </div>
+            <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#ff00aaaf]">
+                  djs
+                </p>
+                {event.djs.length > 0 ? (
+                  <ul className="mt-2 space-y-1.5">
+                    {event.djs.slice(0, 6).map((dj) => (
+                      <li key={dj} className="font-mono text-xs uppercase tracking-[0.14em] text-[#eafcffc7]">
+                        · {dj}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 font-mono text-xs uppercase tracking-[0.14em] text-[#ffffff66]">
+                    Lineup pendiente
+                  </p>
+                )}
+              </div>
 
-          <div className="mt-4">
-            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#ff00aaaf]">
-              djs
-            </p>
-            {event.djs.length > 0 ? (
-              <ul className="mt-2 space-y-1.5">
-                {event.djs.slice(0, 6).map((dj) => (
-                  <li key={dj} className="font-mono text-xs uppercase tracking-[0.14em] text-[#eafcffc7]">
-                    · {dj}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2 font-mono text-xs uppercase tracking-[0.14em] text-[#ffffff66]">
-                Lineup pendiente
-              </p>
-            )}
-          </div>
+              <div className="mt-4 space-y-3 rounded-xl border border-[#00e5ff1f] bg-[#0303148f] p-3">
+                <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ffab]">
+                  estilos detectados
+                </p>
+                {styles.length > 0 ? (
+                  <ul className="space-y-2.5">
+                    {styles.map((style) => {
+                      return (
+                        <li
+                          key={style}
+                          className="rounded-lg border border-[#00e5ff20] bg-[#07102a80] px-3 py-2"
+                        >
+                          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#e9f9ffdb]">
+                            {style}
+                          </p>
+                          <p className="mt-1 text-xs leading-5 text-[#c9daf9b8]">
+                            {getStyleDescription(style)}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="text-xs leading-5 text-[#c9daf9b8]">
+                    Sin estilos detectados para este evento.
+                  </p>
+                )}
+              </div>
 
-          <div className="mt-4 flex-1 overflow-auto rounded-xl border border-[#00e5ff1f] bg-[#0303148f] p-3">
-            <p className="text-sm leading-6 text-[#dbeeffba]">{event.description}</p>
+              <div className="mt-4 rounded-xl border border-[#00e5ff1f] bg-[#0303148f] p-3">
+                <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ffab]">
+                  descripcion completa
+                </p>
+                <p className="mt-2 text-sm leading-6 text-[#dbeeffba]">{event.description}</p>
+              </div>
+            </div>
           </div>
 
           <div className="mt-4 flex items-center justify-between">

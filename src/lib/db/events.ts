@@ -119,6 +119,25 @@ function toDateKey(value: string): string {
   return `${year}-${month}-${day}`;
 }
 
+function getTodayDateKeyPrague(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Prague",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+
+  if (!year || !month || !day) {
+    return "";
+  }
+
+  return `${year}-${month}-${day}`;
+}
+
 function eventMatchesFilters(event: EventItem, filters: EventFilters): boolean {
   const venueSlugs = getNormalizedVenueSlugs(filters);
   const styles = getNormalizedStyles(filters);
@@ -198,12 +217,17 @@ async function _getUpcomingEvents(
   limitCount = 100,
   useMocks = false
 ): Promise<EventItem[]> {
+  const todayKey = getTodayDateKeyPrague();
+
   if (useMocks) {
-    return getDevMockEvents().slice(0, limitCount);
+    return getDevMockEvents()
+      .filter((event) => toDateKey(event.date) >= todayKey)
+      .slice(0, limitCount);
   }
 
   const snapshot = await adminDb
     .collection("events")
+    .where("dateKey", ">=", todayKey)
     .orderBy("dateKey", "asc")
     .limit(limitCount)
     .get();
@@ -220,10 +244,21 @@ async function _getFilteredEvents(
   const venueSlugs = getNormalizedVenueSlugs(filters);
   const styles = getNormalizedStyles(filters);
   const decodedCursor = decodeCursor(cursor);
+  const todayKey = getTodayDateKeyPrague();
+
+  if (filters.date && filters.date < todayKey) {
+    return { events: [], nextCursor: null };
+  }
+
+  const effectiveFrom = filters.date
+    ? filters.date
+    : filters.from
+      ? (filters.from > todayKey ? filters.from : todayKey)
+      : todayKey;
 
   if (useMocks) {
     const filtered = getDevMockEvents()
-      .filter((event) => eventMatchesFilters(event, filters))
+      .filter((event) => eventMatchesFilters(event, { ...filters, from: effectiveFrom }))
       .slice(0, limitCount + 1);
     const events = filtered.slice(0, limitCount);
     const lastEvent = events.at(-1);
@@ -258,9 +293,9 @@ async function _getFilteredEvents(
 
     if (hasSingleDate && filters.date) {
       query = query.where("dateKey", "==", filters.date);
-    } else if (hasRange) {
-      if (filters.from) {
-        query = query.where("dateKey", ">=", filters.from);
+    } else if (hasRange || effectiveFrom) {
+      if (effectiveFrom) {
+        query = query.where("dateKey", ">=", effectiveFrom);
       }
       if (filters.to) {
         query = query.where("dateKey", "<=", filters.to);
@@ -309,7 +344,7 @@ async function _getFilteredEvents(
 
     const filtered = fallbackSnapshot.docs
       .map((doc) => mapEventDoc(doc.data()))
-      .filter((event) => eventMatchesFilters(event, filters))
+      .filter((event) => eventMatchesFilters(event, { ...filters, from: effectiveFrom }))
       .slice(0, limitCount + 1);
     const events = filtered.slice(0, limitCount);
     const lastEvent = events.at(-1);

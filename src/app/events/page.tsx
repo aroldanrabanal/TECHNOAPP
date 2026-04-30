@@ -2,7 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Suspense } from "react";
 
-import { getAvailableStyles, getFilteredEvents } from "@/lib/db/events";
+import { getAvailableStyles, getFilteredEvents, getUpcomingEvents } from "@/lib/db/events";
 import { getActiveVenues } from "@/lib/db/venues";
 import { GlitchText } from "@/components/glitch-text";
 import { AnimatedSection } from "@/components/animated-section";
@@ -11,6 +11,7 @@ import { EventsPagination } from "@/components/events-pagination";
 import { FilterBar } from "@/components/filter-bar";
 import { EventCardSkeleton } from "@/components/event-card-skeleton";
 import { NeonDivider } from "@/components/neon-divider";
+import { EventHighlightStat } from "@/components/event-highlight-stat";
 import { getDataSourceModeFromCookies, isMockDataSource } from "@/lib/data-source-mode";
 import { isDemoMocksEnabled } from "@/lib/runtime-flags";
 
@@ -77,6 +78,38 @@ function toDateOnly(value: string | undefined): string | undefined {
   return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : undefined;
 }
 
+function getPragueTodayDateKey(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Prague",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+
+  if (!year || !month || !day) {
+    return "";
+  }
+
+  return `${year}-${month}-${day}`;
+}
+
+function toEventDateKey(value: string): string {
+  const match = value.trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  return match?.[1] ?? "";
+}
+
+function interestedCount(event: {
+  totalInterestedCount?: number;
+  interestedCount?: number;
+  raInterestedCount?: number;
+}): number {
+  return event.totalInterestedCount ?? (event.interestedCount ?? 0) + (event.raInterestedCount ?? 0);
+}
+
 export default async function EventsPage({ searchParams }: EventsPageProps) {
   const dataSourceMode = await getDataSourceModeFromCookies();
   const useMocks = isMockDataSource(dataSourceMode, isDemoMocksEnabled);
@@ -94,7 +127,7 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
   const currentPage = cursorTrail.length + 1;
   const pageSize = 12;
 
-  const [eventsResult, venuesResult, stylesResult] = await Promise.allSettled([
+  const [eventsResult, venuesResult, stylesResult, upcomingResult] = await Promise.allSettled([
     getFilteredEvents(
       {
         venueSlugs: selectedVenues,
@@ -107,6 +140,7 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
     ),
     getActiveVenues(useMocks),
     getAvailableStyles(400, useMocks),
+    getUpcomingEvents(400, useMocks),
   ]);
 
   if (eventsResult.status === "rejected" && !isQuotaExceededError(eventsResult.reason)) {
@@ -118,6 +152,9 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
   if (stylesResult.status === "rejected" && !isQuotaExceededError(stylesResult.reason)) {
     throw stylesResult.reason;
   }
+  if (upcomingResult.status === "rejected" && !isQuotaExceededError(upcomingResult.reason)) {
+    throw upcomingResult.reason;
+  }
 
   const eventsPage =
     eventsResult.status === "fulfilled"
@@ -125,14 +162,34 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
       : { events: [], nextCursor: null };
   const venues = venuesResult.status === "fulfilled" ? venuesResult.value : [];
   const styles = stylesResult.status === "fulfilled" ? stylesResult.value : [];
+  const upcomingEvents = upcomingResult.status === "fulfilled" ? upcomingResult.value : [];
   const hasQuotaFallback =
     (eventsResult.status === "rejected" && isQuotaExceededError(eventsResult.reason)) ||
     (venuesResult.status === "rejected" && isQuotaExceededError(venuesResult.reason)) ||
-    (stylesResult.status === "rejected" && isQuotaExceededError(stylesResult.reason));
+    (stylesResult.status === "rejected" && isQuotaExceededError(stylesResult.reason)) ||
+    (upcomingResult.status === "rejected" && isQuotaExceededError(upcomingResult.reason));
 
   const pagedEvents = eventsPage.events;
   const hasNextPage = Boolean(eventsPage.nextCursor);
-  const featuredEvents = pagedEvents.slice(0, 2);
+  const pragueToday = getPragueTodayDateKey();
+  const todaysCandidates = upcomingEvents.filter((event) => toEventDateKey(event.date) === pragueToday);
+  const nearestFutureDateKey =
+    todaysCandidates.length > 0
+      ? pragueToday
+      : upcomingEvents
+          .map((event) => toEventDateKey(event.date))
+          .find((dateKey) => dateKey.length > 0) ?? "";
+  const featuredPool =
+    todaysCandidates.length > 0
+      ? todaysCandidates
+      : upcomingEvents.filter((event) => toEventDateKey(event.date) === nearestFutureDateKey);
+  const featuredEvents = [...featuredPool]
+    .sort((a, b) => {
+      const byInterested = interestedCount(b) - interestedCount(a);
+      if (byInterested !== 0) return byInterested;
+      return a.date.localeCompare(b.date);
+    })
+    .slice(0, 2);
 
   const buildPageHref = (page: number, nextPageCursor?: string | null): string => {
     const params = new URLSearchParams();
@@ -191,9 +248,11 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
               <span className="hud-badge hud-badge-magenta">
                 pagina {currentPage}
               </span>
+              {/*
               <Link href="/login" className="cyber-btn">
                 Acceso miembro
               </Link>
+              */}
             </div>
           </div>
         </AnimatedSection>
@@ -366,12 +425,10 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
                     <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ff88]">
                       Evento destacado
                     </p>
-                    <p
-                      className="mt-2 text-lg font-black uppercase text-white"
-                      style={{ fontFamily: "var(--font-orbitron)" }}
-                    >
-                      {pagedEvents[0]?.title ?? "TBA"}
-                    </p>
+                    <EventHighlightStat
+                      fallbackTitle={pagedEvents[0]?.title ?? "TBA"}
+                      candidates={featuredPool}
+                    />
                   </div>
                   <div className="rounded-2xl border border-[#00e5ff20] bg-[#05051ab8] p-4">
                     <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ff88]">
