@@ -12,6 +12,7 @@ import { FilterBar } from "@/components/filter-bar";
 import { EventCardSkeleton } from "@/components/event-card-skeleton";
 import { NeonDivider } from "@/components/neon-divider";
 import { EventHighlightStat } from "@/components/event-highlight-stat";
+import { EntryIntro } from "@/components/entry-intro";
 import { getDataSourceModeFromCookies, isMockDataSource } from "@/lib/data-source-mode";
 import { isDemoMocksEnabled } from "@/lib/runtime-flags";
 
@@ -239,6 +240,7 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
 
   return (
     <main className="relative min-h-screen">
+      <EntryIntro />
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div
           className="absolute -top-32 left-1/2 h-[36rem] w-[36rem] -translate-x-1/2 rounded-full blur-3xl"

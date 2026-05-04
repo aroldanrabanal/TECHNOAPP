@@ -9,7 +9,6 @@ import { isAdminEmail } from "@/lib/admin/access";
 import Swal from "sweetalert2";
 
 const menuItems = [
-  { href: "/", label: "Principal" },
   { href: "/events", label: "Eventos" },
   { href: "/social", label: "Social" },
   { href: "/chats", label: "Chats" },
