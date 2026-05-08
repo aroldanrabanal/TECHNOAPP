@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useMemo, useState, useEffect } from "react";
 import { Check, Search, UserMinus, UserPlus, X } from "lucide-react";
 
@@ -28,6 +29,38 @@ interface FriendItem {
   username: string;
   photoURL: string;
 }
+
+const previewUsers: Array<{
+  id: string;
+  username: string;
+  fullName: string;
+  styles: string[];
+}> = [
+  {
+    id: "preview-1",
+    username: "acidpulse",
+    fullName: "Nina V.",
+    styles: ["Acid", "Hard Groove"],
+  },
+  {
+    id: "preview-2",
+    username: "warehousekid",
+    fullName: "Tom R.",
+    styles: ["Industrial", "Peak Time"],
+  },
+  {
+    id: "preview-3",
+    username: "praguenights",
+    fullName: "Lucie M.",
+    styles: ["Hypnotic", "Minimal"],
+  },
+  {
+    id: "preview-4",
+    username: "vinylsignal",
+    fullName: "Alex K.",
+    styles: ["Detroit", "Raw Techno"],
+  },
+];
 
 export default function SocialPage() {
   const { user, loading } = useAuth();
@@ -273,16 +306,73 @@ export default function SocialPage() {
           </div>
         </section>
 
-        {loading || loadingUsers ? (
+        {loading || (Boolean(user) && loadingUsers) ? (
           <p className="mt-6 font-mono text-xs uppercase tracking-[0.16em] text-[#00e5ff8f]">
             Cargando comunidad...
           </p>
         ) : null}
 
         {!loading && !user ? (
-          <p className="neon-panel mt-6 rounded-2xl p-5 font-mono text-sm uppercase tracking-[0.16em] text-[#00e5ff8f]">
-            Inicia sesión para descubrir y agregar amigos.
-          </p>
+          <section className="mt-6 rounded-3xl border border-[#00e5ff2b] bg-[#050b1ac4] p-5 sm:p-6">
+            <div className="mb-5">
+              <h2
+                className="text-2xl font-black uppercase text-white sm:text-3xl"
+                style={{ fontFamily: "var(--font-orbitron)" }}
+              >
+                Conecta con la escena techno de Praga
+              </h2>
+              <p className="mt-2 max-w-xl font-mono text-[11px] uppercase tracking-[0.14em] text-[#bff7ffb5] sm:text-xs">
+                Descubre quién va a los mismos eventos que tú
+              </p>
+              <Link href="/login?signup=true" className="cyber-btn cyber-btn-primary mt-4 inline-flex px-5 py-2.5">
+                Unirse gratis
+              </Link>
+            </div>
+
+            <div className="relative">
+              <div className="grid gap-3 md:grid-cols-2">
+                {previewUsers.map((candidate) => (
+                  <article
+                    key={candidate.id}
+                    className="relative overflow-hidden rounded-2xl border border-[#00e5ff1e] bg-[#071126d6] p-4"
+                  >
+                    <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-b from-[#02081266] via-[#02081280] to-[#020812de]" />
+                    <div className="pointer-events-none absolute inset-0 z-30 backdrop-blur-[2px]" />
+                    <div className="relative z-10 flex items-start gap-3 blur-[1.8px]">
+                      <div className="flex h-14 w-14 items-center justify-center rounded-full border border-[#00e5ff4d] bg-[#00e5ff14] font-black text-[#80f3ff]">
+                        {candidate.fullName.slice(0, 1).toUpperCase()}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className="truncate font-black text-white"
+                          style={{ fontFamily: "var(--font-orbitron)" }}
+                        >
+                          @{candidate.username}
+                        </p>
+                        <p className="truncate font-mono text-[10px] uppercase tracking-[0.12em] text-[#a8e9f2]">
+                          {candidate.fullName}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {candidate.styles.map((style) => (
+                            <span
+                              key={`${candidate.id}-${style}`}
+                              className="rounded-full border border-[#00e5ff3b] bg-[#00e5ff12] px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.08em] text-[#9ff1ff]"
+                            >
+                              {style}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+
+              <div className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center rounded-2xl border border-[#00e5ff33]">
+                <span className="hud-badge hud-badge-cyan">Vista previa bloqueada</span>
+              </div>
+            </div>
+          </section>
         ) : null}
 
         {error && (

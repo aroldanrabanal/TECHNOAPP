@@ -4,11 +4,17 @@ import { adminDb } from "@/lib/firebase/admin";
 import type { EventItem } from "@/lib/types";
 import type { AttendeeStatus, EventAttendee } from "@/lib/types";
 
+/** Resumen para tarjetas/listados: totales de comunidad + estado del usuario */
 export interface EventInterestSummary {
   eventId: string;
+  /** Estado guardado del usuario; null si no marcó nada */
+  status: AttendeeStatus | null;
   interested: boolean;
+  going: boolean;
   interestedCount: number;
+  goingCount: number;
   raInterestedCount: number;
+  /** App interesados + RA (sin incluir goingCount; RA es métrica separada) */
   totalInterestedCount: number;
 }
 
@@ -20,6 +26,10 @@ function mapEventDocToEventItem(
     typeof data.interestedCount === "number" && Number.isFinite(data.interestedCount)
       ? data.interestedCount
       : 0;
+  const goingCount =
+    typeof data.goingCount === "number" && Number.isFinite(data.goingCount)
+      ? Math.max(0, Math.floor(data.goingCount))
+      : 0;
   const raInterestedCount =
     typeof data.raInterestedCount === "number" && Number.isFinite(data.raInterestedCount)
       ? data.raInterestedCount
@@ -29,6 +39,10 @@ function mapEventDocToEventItem(
     id,
     title: String(data.title ?? ""),
     date: String(data.date ?? ""),
+    endDate:
+      typeof data.endDate === "string" && data.endDate.trim().length > 0
+        ? data.endDate
+        : undefined,
     venue: String(data.venue ?? ""),
     venueSlug:
       typeof data.venueSlug === "string" && data.venueSlug.trim().length > 0
@@ -42,6 +56,7 @@ function mapEventDocToEventItem(
       : [],
     raLink: String(data.raLink ?? ""),
     interestedCount,
+    goingCount,
     raInterestedCount,
     totalInterestedCount: interestedCount + raInterestedCount,
     createdAt:
@@ -76,7 +91,13 @@ function userInterestedEventRef(userId: string, eventId: string) {
 function getInterestedCount(data: FirebaseFirestore.DocumentData | undefined) {
   const count = data?.interestedCount;
 
-  return typeof count === "number" && Number.isFinite(count) ? count : 0;
+  return typeof count === "number" && Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+}
+
+function getGoingCount(data: FirebaseFirestore.DocumentData | undefined) {
+  const count = data?.goingCount;
+
+  return typeof count === "number" && Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
 }
 
 function getRaInterestedCount(data: FirebaseFirestore.DocumentData | undefined) {
@@ -85,11 +106,38 @@ function getRaInterestedCount(data: FirebaseFirestore.DocumentData | undefined) 
   return typeof count === "number" && Number.isFinite(count) ? count : 0;
 }
 
+function normalizeAttendeeStatus(
+  raw: unknown
+): AttendeeStatus | null {
+  if (raw === "interested" || raw === "going") return raw;
+  return null;
+}
+
+function summaryFromParts(
+  eventId: string,
+  attendeeStatus: AttendeeStatus | null,
+  interestedCount: number,
+  goingCount: number,
+  raInterestedCount: number
+): EventInterestSummary {
+  return {
+    eventId,
+    status: attendeeStatus,
+    interested: attendeeStatus === "interested",
+    going: attendeeStatus === "going",
+    interestedCount,
+    goingCount,
+    raInterestedCount,
+    totalInterestedCount: interestedCount + raInterestedCount,
+  };
+}
+
 export async function getEventInterestSummary(
   eventId: string,
   userId?: string,
   knownInterestedCount?: number,
-  knownRaInterestedCount?: number
+  knownRaInterestedCount?: number,
+  knownGoingCount?: number
 ): Promise<EventInterestSummary | null> {
   const hasKnownCount =
     typeof knownInterestedCount === "number" &&
@@ -99,19 +147,25 @@ export async function getEventInterestSummary(
     typeof knownRaInterestedCount === "number" &&
     Number.isFinite(knownRaInterestedCount) &&
     knownRaInterestedCount >= 0;
+  const hasKnownGoing =
+    typeof knownGoingCount === "number" &&
+    Number.isFinite(knownGoingCount) &&
+    knownGoingCount >= 0;
 
-  if (hasKnownCount && hasKnownRaCount) {
+  if (hasKnownCount && hasKnownRaCount && hasKnownGoing) {
     const attendeeDoc = userId ? await attendeeRef(eventId, userId).get() : null;
+    const st = normalizeAttendeeStatus(attendeeDoc?.data()?.status);
     const normalizedInterested = Math.floor(knownInterestedCount);
+    const normalizedGoing = Math.floor(knownGoingCount);
     const normalizedRaInterested = Math.floor(knownRaInterestedCount);
 
-    return {
+    return summaryFromParts(
       eventId,
-      interested: attendeeDoc?.data()?.status === "interested",
-      interestedCount: normalizedInterested,
-      raInterestedCount: normalizedRaInterested,
-      totalInterestedCount: normalizedInterested + normalizedRaInterested,
-    };
+      st,
+      normalizedInterested,
+      normalizedGoing,
+      normalizedRaInterested
+    );
   }
 
   const eventRef = adminDb.collection("events").doc(eventId);
@@ -124,31 +178,50 @@ export async function getEventInterestSummary(
     return null;
   }
 
-  return {
+  const st = normalizeAttendeeStatus(attendeeDoc?.data()?.status);
+
+  return summaryFromParts(
     eventId,
-    interested: attendeeDoc?.data()?.status === "interested",
-    interestedCount: getInterestedCount(eventDoc.data()),
-    raInterestedCount: getRaInterestedCount(eventDoc.data()),
-    totalInterestedCount:
-      getInterestedCount(eventDoc.data()) + getRaInterestedCount(eventDoc.data()),
-  };
+    st,
+    getInterestedCount(eventDoc.data()),
+    getGoingCount(eventDoc.data()),
+    getRaInterestedCount(eventDoc.data())
+  );
 }
 
-export async function setEventInterest({
+function counterDelta(
+  prev: AttendeeStatus | null,
+  next: AttendeeStatus | null
+): { di: number; dg: number } {
+  if (prev === next) return { di: 0, dg: 0 };
+  if (next === null) {
+    if (prev === "interested") return { di: -1, dg: 0 };
+    if (prev === "going") return { di: 0, dg: -1 };
+    return { di: 0, dg: 0 };
+  }
+  if (prev === null) {
+    if (next === "interested") return { di: 1, dg: 0 };
+    return { di: 0, dg: 1 };
+  }
+  if (prev === "interested" && next === "going") return { di: -1, dg: 1 };
+  if (prev === "going" && next === "interested") return { di: 1, dg: -1 };
+  return { di: 0, dg: 0 };
+}
+
+export async function setAttendanceStatus({
   eventId,
   userId,
-  interested,
+  status,
   profile,
 }: {
   eventId: string;
   userId: string;
-  interested: boolean;
+  status: AttendeeStatus | null;
   profile?: InterestUserProfile;
 }): Promise<EventInterestSummary | null> {
   const eventRef = adminDb.collection("events").doc(eventId);
   const interestRef = attendeeRef(eventId, userId);
   const userInterestRef = userInterestedEventRef(userId, eventId);
-  const status: AttendeeStatus = "interested";
 
   return adminDb.runTransaction(async (transaction) => {
     const [eventDoc, interestDoc] = await Promise.all([
@@ -160,10 +233,29 @@ export async function setEventInterest({
       return null;
     }
 
-    const wasInterested = interestDoc.data()?.status === status;
-    let interestedCount = getInterestedCount(eventDoc.data());
+    const prev = normalizeAttendeeStatus(interestDoc.data()?.status);
+    if (prev === status) {
+      const raInterested = getRaInterestedCount(eventDoc.data());
+      return summaryFromParts(
+        eventId,
+        prev,
+        getInterestedCount(eventDoc.data()),
+        getGoingCount(eventDoc.data()),
+        raInterested
+      );
+    }
 
-    if (interested && !wasInterested) {
+    const { di, dg } = counterDelta(prev, status);
+
+    let interestedCount = getInterestedCount(eventDoc.data());
+    let goingCount = getGoingCount(eventDoc.data());
+    interestedCount = Math.max(0, interestedCount + di);
+    goingCount = Math.max(0, goingCount + dg);
+
+    if (status === null) {
+      transaction.delete(interestRef);
+      transaction.delete(userInterestRef);
+    } else {
       const attendee: EventAttendee = {
         eventId,
         userId,
@@ -177,7 +269,10 @@ export async function setEventInterest({
           displayName: profile?.displayName ?? "",
           email: profile?.email ?? "",
           photoURL: profile?.photoURL ?? "",
-          createdAt: FieldValue.serverTimestamp(),
+          createdAt:
+            interestDoc.exists && interestDoc.data()?.createdAt
+              ? interestDoc.data()!.createdAt
+              : FieldValue.serverTimestamp(),
           updatedAt: FieldValue.serverTimestamp(),
         },
         { merge: true }
@@ -188,80 +283,92 @@ export async function setEventInterest({
           eventId,
           status,
           date: String(eventDoc.data()?.date ?? ""),
+          endDate:
+            typeof eventDoc.data()?.endDate === "string" &&
+            eventDoc.data()?.endDate.trim().length > 0
+              ? String(eventDoc.data()?.endDate)
+              : null,
           updatedAt: FieldValue.serverTimestamp(),
         },
         { merge: true }
       );
-      interestedCount += 1;
-      transaction.update(eventRef, {
-        interestedCount,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
     }
 
-    if (!interested && wasInterested) {
-      transaction.delete(interestRef);
-      transaction.delete(userInterestRef);
-      interestedCount = Math.max(0, interestedCount - 1);
-      transaction.update(eventRef, {
-        interestedCount,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-    }
-
-    return {
-      eventId,
-      interested,
+    const raInterested = getRaInterestedCount(eventDoc.data());
+    transaction.update(eventRef, {
       interestedCount,
-      raInterestedCount: getRaInterestedCount(eventDoc.data()),
-      totalInterestedCount:
-        interestedCount + getRaInterestedCount(eventDoc.data()),
-    };
+      goingCount,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    return summaryFromParts(eventId, status, interestedCount, goingCount, raInterested);
   });
 }
 
-export async function getInterestedEventsForUser(userId: string): Promise<EventItem[]> {
-  // Primary path: per-user mirror (no composite indexes required).
+/** Compatibilidad: solo interés sí/no */
+export async function setEventInterest({
+  eventId,
+  userId,
+  interested,
+  profile,
+}: {
+  eventId: string;
+  userId: string;
+  interested: boolean;
+  profile?: InterestUserProfile;
+}): Promise<EventInterestSummary | null> {
+  return setAttendanceStatus({
+    eventId,
+    userId,
+    status: interested ? "interested" : null,
+    profile,
+  });
+}
+
+export interface SavedEventRow {
+  event: EventItem;
+  status: AttendeeStatus;
+}
+
+export async function getSavedEventsWithStatus(userId: string): Promise<SavedEventRow[]> {
   const mirroredSnapshot = await adminDb
     .collection("users")
     .doc(userId)
     .collection("interestedEvents")
     .get();
 
-  const mirroredEventIds = Array.from(
-    new Set(
-      mirroredSnapshot.docs
-        .map((doc) => doc.data()?.eventId)
-        .filter(
-          (eventId): eventId is string =>
-            typeof eventId === "string" && eventId.length > 0
-        )
-    )
-  );
+  const statusByEventId = new Map<string, AttendeeStatus>();
 
-  const eventIds =
-    mirroredEventIds.length > 0
-      ? mirroredEventIds
-      : await (async () => {
-          // Fallback path for legacy data: scan bounded events set and check attendee doc by userId.
-          const eventsSnapshot = await adminDb
-            .collection("events")
-            .orderBy("dateKey", "asc")
-            .limit(400)
-            .get();
+  for (const doc of mirroredSnapshot.docs) {
+    const data = doc.data();
+    const eventId =
+      typeof data?.eventId === "string" && data.eventId.length > 0 ? data.eventId : doc.id;
+    const st = normalizeAttendeeStatus(data?.status) ?? "interested";
+    if (st === "interested" || st === "going") {
+      statusByEventId.set(eventId, st);
+    }
+  }
 
-          const attendeeDocs = await Promise.all(
-            eventsSnapshot.docs.map((eventDoc) =>
-              attendeeRef(eventDoc.id, userId).get()
-            )
-          );
+  if (statusByEventId.size === 0) {
+    const eventsSnapshot = await adminDb
+      .collection("events")
+      .orderBy("dateKey", "asc")
+      .limit(400)
+      .get();
+    const attendeeDocs = await Promise.all(
+      eventsSnapshot.docs.map((eventDoc) => attendeeRef(eventDoc.id, userId).get())
+    );
+    eventsSnapshot.docs.forEach((eventDoc, i) => {
+      const doc = attendeeDocs[i];
+      if (!doc?.exists) return;
+      const st = normalizeAttendeeStatus(doc.data()?.status);
+      if (st === "interested" || st === "going") {
+        statusByEventId.set(eventDoc.id, st);
+      }
+    });
+  }
 
-          return attendeeDocs
-            .filter((doc) => doc.exists && doc.data()?.status === "interested")
-            .map((doc) => String(doc.data()?.eventId ?? doc.ref.parent.parent?.id ?? ""))
-            .filter((eventId) => eventId.length > 0);
-        })();
-
+  const eventIds = [...statusByEventId.keys()];
   if (eventIds.length === 0) {
     return [];
   }
@@ -270,8 +377,23 @@ export async function getInterestedEventsForUser(userId: string): Promise<EventI
     eventIds.map((eventId) => adminDb.collection("events").doc(eventId).get())
   );
 
-  return eventDocs
-    .filter((doc) => doc.exists && doc.data())
-    .map((doc) => mapEventDocToEventItem(doc.id, doc.data()!))
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  const result: SavedEventRow[] = [];
+  for (const doc of eventDocs) {
+    if (!doc.exists || !doc.data()) continue;
+    const st = statusByEventId.get(doc.id);
+    if (!st) continue;
+    result.push({
+      event: mapEventDocToEventItem(doc.id, doc.data()!),
+      status: st,
+    });
+  }
+
+  return result.sort(
+    (a, b) => new Date(a.event.date).getTime() - new Date(b.event.date).getTime()
+  );
+}
+
+export async function getInterestedEventsForUser(userId: string): Promise<EventItem[]> {
+  const rows = await getSavedEventsWithStatus(userId);
+  return rows.map((r) => r.event);
 }

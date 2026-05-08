@@ -1,4 +1,10 @@
 import { adminDb } from "@/lib/firebase/admin";
+import {
+  buildMusicalDNA,
+  isHabitualSlot,
+  type HabitualSlot,
+  type MusicalDNA,
+} from "@/lib/musical-dna";
 
 export interface ProfileSnapshot {
   uid: string;
@@ -9,6 +15,11 @@ export interface ProfileSnapshot {
   friendsCount: number;
   interestedEventsCount: number;
   favoriteTechnoStyles: string[];
+  favoriteVenues: string[];
+  habitualSlot: HabitualSlot | null;
+  onboardingCompleted: boolean;
+  onboardingStep: number;
+  musicalDNA: MusicalDNA | null;
 }
 
 export interface SocialUserCard {
@@ -55,6 +66,47 @@ function normalizeStyles(value: unknown): string[] {
   ).slice(0, 8);
 }
 
+function normalizeVenues(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return Array.from(
+    new Set(
+      value
+        .map((item) => (typeof item === "string" ? item.trim() : ""))
+        .filter((item) => item.length > 0)
+    )
+  ).slice(0, 6);
+}
+
+function normalizeOnboardingStep(value: unknown): number {
+  if (typeof value !== "number" || Number.isNaN(value)) return 0;
+  return Math.max(0, Math.min(3, Math.floor(value)));
+}
+
+function normalizeMusicalDNA(value: unknown): MusicalDNA | null {
+  if (!value || typeof value !== "object") return null;
+  const candidate = value as Partial<MusicalDNA>;
+
+  if (
+    typeof candidate.archetype !== "string" ||
+    typeof candidate.score !== "number" ||
+    !candidate.styleVector ||
+    !candidate.venueAffinity ||
+    !candidate.slotWeight ||
+    !Array.isArray(candidate.badges)
+  ) {
+    return null;
+  }
+
+  return {
+    archetype: candidate.archetype,
+    score: candidate.score,
+    styleVector: candidate.styleVector as Record<string, number>,
+    venueAffinity: candidate.venueAffinity as Record<string, number>,
+    slotWeight: candidate.slotWeight as { early: number; peak: number; closing: number },
+    badges: candidate.badges.filter((badge): badge is string => typeof badge === "string"),
+  };
+}
+
 function deriveUsername({
   storedUsername,
   email,
@@ -91,20 +143,19 @@ async function countQueryResults(query: FirebaseFirestore.Query): Promise<number
 
 export async function getProfileSnapshot(uid: string): Promise<ProfileSnapshot> {
   const userRef = adminDb.collection("users").doc(uid);
-  const interestedEventsQuery = adminDb
-    .collectionGroup("attendees")
-    .where("userId", "==", uid)
-    .where("status", "==", "interested");
+  /* Espejo de eventos guardados (me interesa + voy) */
+  const interestedEventsCount = await countQueryResults(
+    userRef.collection("interestedEvents")
+  ).catch((error) => {
+    if (isMissingIndexError(error)) {
+      return 0;
+    }
+    throw error;
+  });
 
-  const [userDoc, friendsCount, interestedEventsCount] = await Promise.all([
+  const [userDoc, friendsCount] = await Promise.all([
     userRef.get(),
     countQueryResults(userRef.collection("friends")),
-    countQueryResults(interestedEventsQuery).catch((error) => {
-      if (isMissingIndexError(error)) {
-        return 0;
-      }
-      throw error;
-    }),
   ]);
 
   const data = userDoc.data() ?? {};
@@ -127,6 +178,11 @@ export async function getProfileSnapshot(uid: string): Promise<ProfileSnapshot> 
     friendsCount,
     interestedEventsCount,
     favoriteTechnoStyles: normalizeStyles(data.favoriteTechnoStyles),
+    favoriteVenues: normalizeVenues(data.favoriteVenues),
+    habitualSlot: isHabitualSlot(data.habitualSlot) ? data.habitualSlot : null,
+    onboardingCompleted: Boolean(data.onboardingCompleted),
+    onboardingStep: normalizeOnboardingStep(data.onboardingStep),
+    musicalDNA: normalizeMusicalDNA(data.musicalDNA),
   };
 }
 
@@ -140,6 +196,81 @@ export async function setFavoriteTechnoStyles(uid: string, styles: string[]): Pr
     { merge: true }
   );
   return normalized;
+}
+
+export interface ProfilePreferencesInput {
+  favoriteTechnoStyles?: string[];
+  favoriteVenues?: string[];
+  habitualSlot?: HabitualSlot;
+  onboardingCompleted?: boolean;
+  onboardingStep?: number;
+}
+
+export async function updateProfilePreferences(
+  uid: string,
+  input: ProfilePreferencesInput
+): Promise<{
+  favoriteTechnoStyles: string[];
+  favoriteVenues: string[];
+  habitualSlot: HabitualSlot | null;
+  onboardingCompleted: boolean;
+  onboardingStep: number;
+  musicalDNA: MusicalDNA | null;
+}> {
+  const current = await getProfileSnapshot(uid);
+  const favoriteTechnoStyles = input.favoriteTechnoStyles
+    ? normalizeStyles(input.favoriteTechnoStyles)
+    : current.favoriteTechnoStyles;
+  const favoriteVenues = input.favoriteVenues
+    ? normalizeVenues(input.favoriteVenues)
+    : current.favoriteVenues;
+  const habitualSlot =
+    input.habitualSlot !== undefined
+      ? input.habitualSlot
+      : current.habitualSlot ?? undefined;
+  const onboardingCompleted =
+    typeof input.onboardingCompleted === "boolean"
+      ? input.onboardingCompleted
+      : current.onboardingCompleted;
+  const onboardingStep =
+    typeof input.onboardingStep === "number"
+      ? normalizeOnboardingStep(input.onboardingStep)
+      : current.onboardingStep;
+
+  const hasDNASourceData =
+    favoriteTechnoStyles.length > 0 || favoriteVenues.length > 0 || Boolean(habitualSlot);
+  const musicalDNA = hasDNASourceData
+    ? buildMusicalDNA({
+        favoriteTechnoStyles,
+        favoriteVenues,
+        habitualSlot: habitualSlot ?? undefined,
+      })
+    : null;
+
+  await adminDb
+    .collection("users")
+    .doc(uid)
+    .set(
+      {
+        favoriteTechnoStyles,
+        favoriteVenues,
+        habitualSlot: habitualSlot ?? null,
+        onboardingCompleted,
+        onboardingStep,
+        musicalDNA,
+        updatedAt: new Date(),
+      },
+      { merge: true }
+    );
+
+  return {
+    favoriteTechnoStyles,
+    favoriteVenues,
+    habitualSlot: habitualSlot ?? null,
+    onboardingCompleted,
+    onboardingStep,
+    musicalDNA,
+  };
 }
 
 export async function getSocialUserCards(currentUid: string): Promise<SocialUserCard[]> {

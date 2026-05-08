@@ -85,6 +85,7 @@ export default async function EventDetailPage({ params }: EventDetailPageProps) 
         eventId={event.id}
         initialInterestedCount={event.interestedCount ?? 0}
         initialRaInterestedCount={event.raInterestedCount ?? 0}
+        initialGoingCount={event.goingCount ?? 0}
         useMockSource={useMocks}
       />
 

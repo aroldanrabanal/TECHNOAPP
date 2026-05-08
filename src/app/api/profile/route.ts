@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { getProfileSnapshot, setFavoriteTechnoStyles } from "@/lib/db/profile";
+import { getProfileSnapshot, updateProfilePreferences } from "@/lib/db/profile";
+import { isHabitualSlot } from "@/lib/musical-dna";
 import { adminAuth } from "@/lib/firebase/admin";
 
 export const dynamic = "force-dynamic";
@@ -90,6 +91,12 @@ export async function GET(request: NextRequest) {
         email: decodedToken.email ?? "",
         friendsCount: 0,
         interestedEventsCount: 0,
+        favoriteTechnoStyles: [],
+        favoriteVenues: [],
+        habitualSlot: null,
+        onboardingCompleted: false,
+        onboardingStep: 0,
+        musicalDNA: null,
       };
 
       return NextResponse.json({
@@ -137,23 +144,58 @@ export async function PATCH(request: NextRequest) {
     );
   }
 
-  const favoriteTechnoStyles = Array.isArray((payload as { favoriteTechnoStyles?: unknown }).favoriteTechnoStyles)
-    ? ((payload as { favoriteTechnoStyles: unknown[] }).favoriteTechnoStyles as unknown[])
-    : null;
+  const payloadObject = payload as {
+    favoriteTechnoStyles?: unknown;
+    favoriteVenues?: unknown;
+    habitualSlot?: unknown;
+    onboardingCompleted?: unknown;
+    onboardingStep?: unknown;
+  };
+  const favoriteTechnoStyles = Array.isArray(payloadObject.favoriteTechnoStyles)
+    ? payloadObject.favoriteTechnoStyles.map(String)
+    : undefined;
+  const favoriteVenues = Array.isArray(payloadObject.favoriteVenues)
+    ? payloadObject.favoriteVenues.map(String)
+    : undefined;
+  const habitualSlot = isHabitualSlot(payloadObject.habitualSlot)
+    ? payloadObject.habitualSlot
+    : undefined;
+  const onboardingCompleted =
+    typeof payloadObject.onboardingCompleted === "boolean"
+      ? payloadObject.onboardingCompleted
+      : undefined;
+  const onboardingStep =
+    typeof payloadObject.onboardingStep === "number" ? payloadObject.onboardingStep : undefined;
 
-  if (!favoriteTechnoStyles) {
+  if (
+    favoriteTechnoStyles === undefined &&
+    favoriteVenues === undefined &&
+    habitualSlot === undefined &&
+    onboardingCompleted === undefined &&
+    onboardingStep === undefined
+  ) {
     return NextResponse.json(
-      { ok: false, message: "Debes enviar favoriteTechnoStyles." },
+      {
+        ok: false,
+        message:
+          "Debes enviar al menos uno de: favoriteTechnoStyles, favoriteVenues, habitualSlot, onboardingCompleted u onboardingStep.",
+      },
       { status: 400 }
     );
   }
 
   try {
-    const savedStyles = await setFavoriteTechnoStyles(
+    const updatedProfile = await updateProfilePreferences(
       decodedToken.uid,
-      favoriteTechnoStyles.map(String)
+      {
+        favoriteTechnoStyles,
+        favoriteVenues,
+        habitualSlot,
+        onboardingCompleted,
+        onboardingStep,
+      }
     );
-    return NextResponse.json({ ok: true, favoriteTechnoStyles: savedStyles });
+    return NextResponse.json({ ok: true, profile: updatedProfile });
   } catch (error) {
     console.error("Error updating profile:", error);
     return NextResponse.json(

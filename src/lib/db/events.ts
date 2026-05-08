@@ -14,6 +14,10 @@ function mapEventDoc(data: FirebaseFirestore.DocumentData): EventItem {
   const venue = getVenueDisplayName(String(data.venue ?? ""));
   const interestedCount =
     typeof data.interestedCount === "number" ? data.interestedCount : 0;
+  const goingCount =
+    typeof data.goingCount === "number" && Number.isFinite(data.goingCount)
+      ? Math.max(0, data.goingCount)
+      : 0;
   const raInterestedCount =
     typeof data.raInterestedCount === "number" ? data.raInterestedCount : 0;
 
@@ -21,6 +25,7 @@ function mapEventDoc(data: FirebaseFirestore.DocumentData): EventItem {
     id: String(data.id ?? ""),
     title: String(data.title ?? ""),
     date: String(data.date ?? ""),
+    endDate: typeof data.endDate === "string" && data.endDate.trim() ? String(data.endDate) : undefined,
     venue,
     venueSlug: String(data.venueSlug ?? toVenueSlug(venue)),
     imageUrl: data.imageUrl ? String(data.imageUrl) : undefined,
@@ -35,6 +40,7 @@ function mapEventDoc(data: FirebaseFirestore.DocumentData): EventItem {
         : [],
     raLink: String(data.raLink ?? ""),
     interestedCount,
+    goingCount,
     raInterestedCount,
     totalInterestedCount: interestedCount + raInterestedCount,
     createdAt: data.createdAt?.toDate

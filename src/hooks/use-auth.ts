@@ -10,7 +10,7 @@ import {
   type AuthError,
   type User,
 } from "firebase/auth";
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 
 import {
   getClientAuth,
@@ -28,6 +28,15 @@ interface UseAuthResult {
 async function upsertUserProfile(user: User) {
   const db = getClientDb();
   const userRef = doc(db, "users", user.uid);
+  const existingDoc = await getDoc(userRef);
+  const isFirstSession = !existingDoc.exists();
+
+  const onboardingDefaults = isFirstSession
+    ? {
+        onboardingCompleted: false,
+        onboardingStep: 0,
+      }
+    : {};
 
   await setDoc(
     userRef,
@@ -38,6 +47,7 @@ async function upsertUserProfile(user: User) {
       photoURL: user.photoURL ?? "",
       lastLoginAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
+      ...onboardingDefaults,
     },
     { merge: true }
   );

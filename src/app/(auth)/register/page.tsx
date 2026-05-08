@@ -5,17 +5,52 @@ import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
+import { getClientAuth } from "@/lib/firebase/client";
+import { upsertLocalProfileFromAuthUser } from "@/lib/local-storage/demo-profile";
+import { isProfileLocalOnly } from "@/lib/runtime-flags";
+
+interface ProfileResponse {
+  ok: boolean;
+  profile?: {
+    onboardingCompleted?: boolean;
+  };
+}
 
 export default function RegisterPage() {
   const router = useRouter();
   const { signInWithGoogle, loading } = useAuth();
   const [error, setError] = useState<string | null>(null);
 
+  const getDestinationAfterSignIn = async () => {
+    const currentUser = getClientAuth().currentUser;
+    if (!currentUser) return "/events";
+
+    if (isProfileLocalOnly) {
+      const profile = upsertLocalProfileFromAuthUser({
+        uid: currentUser.uid,
+        displayName: currentUser.displayName,
+        email: currentUser.email,
+        photoURL: currentUser.photoURL,
+      });
+      return profile.onboardingCompleted ? "/events" : "/onboarding";
+    }
+
+    const token = await currentUser.getIdToken();
+    const response = await fetch("/api/profile", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) return "/onboarding";
+
+    const data = (await response.json()) as ProfileResponse;
+    return data.profile?.onboardingCompleted ? "/events" : "/onboarding";
+  };
+
   const handleRegister = async () => {
     try {
       setError(null);
       await signInWithGoogle();
-      router.push("/events");
+      const destination = await getDestinationAfterSignIn();
+      router.push(destination);
     } catch {
       setError("No se pudo completar el registro con Google.");
     }

@@ -25,11 +25,57 @@ interface ProfileResponse {
   };
 }
 
+interface WeeklyAgendaResponse {
+  ok: boolean;
+  message?: string;
+  events?: Array<{
+    id: string;
+    title: string;
+    venue: string;
+    date: string;
+    endDate?: string;
+    status: "going" | "interested";
+  }>;
+  conflicts?: Array<{ eventIds: [string, string] }>;
+}
+
+type WeeklyAgendaEvent = NonNullable<WeeklyAgendaResponse["events"]>[number];
+
+interface AgendaRow extends WeeklyAgendaEvent {
+  hasConflict: boolean;
+}
+
+function formatDayKey(dateIso: string): string {
+  const date = new Date(dateIso);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Prague",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+function buildConflictIdSet(
+  conflicts: NonNullable<WeeklyAgendaResponse["conflicts"]> | undefined
+): Set<string> {
+  const out = new Set<string>();
+  if (!Array.isArray(conflicts)) return out;
+  for (const c of conflicts) {
+    const [a, b] = c?.eventIds ?? [];
+    if (a) out.add(a);
+    if (b) out.add(b);
+  }
+  return out;
+}
+
 export default function PerfilPage() {
   const { user, loading } = useAuth();
   const [profile, setProfile] = useState<ProfileResponse["profile"] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(false);
+  const [agendaEvents, setAgendaEvents] = useState<AgendaRow[]>([]);
+  const [loadingAgenda, setLoadingAgenda] = useState(false);
   const [savingStyles, setSavingStyles] = useState(false);
   const [styleSearch, setStyleSearch] = useState("");
 
@@ -40,10 +86,7 @@ export default function PerfilPage() {
   }, [styleSearch]);
 
   useEffect(() => {
-    if (!user) {
-      setProfile(null);
-      return;
-    }
+    if (!user) return;
 
     let ignore = false;
     const currentUser = user;
@@ -96,6 +139,60 @@ export default function PerfilPage() {
       ignore = true;
     };
   }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    let ignore = false;
+    const currentUser = user;
+
+    async function loadWeeklyAgenda() {
+      try {
+        setLoadingAgenda(true);
+        const token = await currentUser.getIdToken();
+        const response = await fetch("/api/agenda/week", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = (await response.json()) as WeeklyAgendaResponse;
+        if (ignore) return;
+        if (!response.ok || !Array.isArray(data.events)) {
+          return;
+        }
+
+        const conflictIds = buildConflictIdSet(data.conflicts);
+        const rows: AgendaRow[] = [...data.events]
+          .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+          .map((event) => ({
+            ...event,
+            hasConflict: conflictIds.has(event.id),
+          }));
+
+        setAgendaEvents(rows);
+      } finally {
+        if (!ignore) {
+          setLoadingAgenda(false);
+        }
+      }
+    }
+
+    void loadWeeklyAgenda();
+
+    return () => {
+      ignore = true;
+    };
+  }, [user]);
+
+  const agendaByDay = useMemo(() => {
+    const groups = new Map<string, AgendaRow[]>();
+    for (const event of agendaEvents) {
+      const day = formatDayKey(event.date);
+      if (!day) continue;
+      const dayEvents = groups.get(day) ?? [];
+      dayEvents.push(event);
+      groups.set(day, dayEvents);
+    }
+    return Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [agendaEvents]);
 
   const toggleStyle = async (style: string) => {
     if (!user || !profile) return;
@@ -220,7 +317,7 @@ export default function PerfilPage() {
 
                 <div className="rounded-xl border border-[#00e5ff33] bg-[#00e5ff0d] p-4 sm:col-span-2">
                   <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ff99]">
-                    Eventos interesados
+                    Eventos guardados
                   </p>
                   <p className="mt-1 text-base font-bold text-white">
                     {profile.interestedEventsCount}
@@ -274,6 +371,70 @@ export default function PerfilPage() {
             </div>
           ) : null}
         </div>
+
+        {!loading && !loadingProfile && !error && profile ? (
+          <div className="neon-panel mt-6 rounded-2xl p-6">
+            <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#00e5ff99]">
+              Mi agenda de la semana
+            </p>
+            {loadingAgenda ? (
+              <p className="mt-3 font-mono text-xs uppercase tracking-[0.16em] text-[#00e5ff88]">
+                Cargando agenda...
+              </p>
+            ) : agendaByDay.length === 0 ? (
+              <p className="mt-3 font-mono text-xs uppercase tracking-[0.16em] text-[#00e5ff88]">
+                Sin eventos guardados en la semana actual (lun–dom).
+              </p>
+            ) : (
+              <div className="mt-4 space-y-4">
+                {agendaByDay.map(([day, events]) => {
+                  const hasDayConflict = events.some((event) => event.hasConflict);
+                  return (
+                    <div key={day} className="rounded-xl border border-[#00e5ff33] bg-[#00e5ff0d] p-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#99f0ff]">{day}</p>
+                        {hasDayConflict ? (
+                          <span className="rounded-full border border-[#ff00aa88] bg-[#ff00aa22] px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-[#ffd5f2]">
+                            Conflicto horario
+                          </span>
+                        ) : null}
+                      </div>
+                      <ul className="mt-3 space-y-2">
+                        {events.map((event) => (
+                          <li
+                            key={event.id}
+                            className="rounded-lg border border-[#00e5ff2f] bg-[#031522] p-3 text-sm text-white"
+                          >
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold">{event.title}</span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] ${
+                                  event.status === "going"
+                                    ? "border border-[#00ffaa66] bg-[#00ffaa22] text-[#c8fff0]"
+                                    : "border border-[#00e5ff66] bg-[#00e5ff22] text-[#c8f7ff]"
+                                }`}
+                              >
+                                {event.status === "going" ? "Voy" : "Me interesa"}
+                              </span>
+                              {event.hasConflict ? (
+                                <span className="rounded-full border border-[#ff00aa88] bg-[#ff00aa22] px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#ffd5f2]">
+                                  Solapa
+                                </span>
+                              ) : null}
+                            </div>
+                            <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.14em] text-[#9fdde8]">
+                              {event.venue}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : null}
       </div>
     </main>
   );

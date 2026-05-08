@@ -1,7 +1,10 @@
 "use client";
 
+import { buildMusicalDNA, type HabitualSlot, type MusicalDNA } from "@/lib/musical-dna";
+
 const PROFILE_STORAGE_KEY = "technoapp.demo.profile";
 const INTEREST_STORAGE_KEY = "technoapp.demo.interests";
+const ATTENDANCE_STORAGE_KEY = "technoapp.demo.attendance";
 
 export interface DemoProfileSnapshot {
   uid: string;
@@ -12,6 +15,11 @@ export interface DemoProfileSnapshot {
   friendsCount: number;
   interestedEventsCount: number;
   favoriteTechnoStyles: string[];
+  favoriteVenues: string[];
+  habitualSlot: HabitualSlot | null;
+  onboardingCompleted: boolean;
+  onboardingStep: number;
+  musicalDNA: MusicalDNA | null;
 }
 
 function parseJson<T>(raw: string | null): T | null {
@@ -61,6 +69,44 @@ export function setInterestedInEvent(eventId: string, interested: boolean): void
   window.localStorage.setItem(INTEREST_STORAGE_KEY, JSON.stringify(Array.from(next)));
 }
 
+export function getAttendanceMap(): Record<string, "interested" | "going"> {
+  if (typeof window === "undefined") return {};
+  const parsed = parseJson<Record<string, "interested" | "going">>(
+    window.localStorage.getItem(ATTENDANCE_STORAGE_KEY)
+  );
+  if (!parsed || typeof parsed !== "object") return {};
+  const entries = Object.entries(parsed).filter(([, value]) => value === "interested" || value === "going");
+  return Object.fromEntries(entries);
+}
+
+export function getEventAttendanceStatus(eventId: string): "interested" | "going" | null {
+  const map = getAttendanceMap();
+  return map[eventId] ?? null;
+}
+
+export function setEventAttendanceStatus(
+  eventId: string,
+  status: "interested" | "going" | null
+): void {
+  if (typeof window === "undefined") return;
+  const map = getAttendanceMap();
+  if (status === null) {
+    delete map[eventId];
+  } else {
+    map[eventId] = status;
+  }
+  window.localStorage.setItem(ATTENDANCE_STORAGE_KEY, JSON.stringify(map));
+}
+
+/** Eventos con "me interesa" o "voy" (demo) */
+export function countSavedDemoEvents(): number {
+  const fromAttendance = new Set(Object.keys(getAttendanceMap()));
+  for (const id of getLocalInterestIds()) {
+    fromAttendance.add(id);
+  }
+  return fromAttendance.size;
+}
+
 export function upsertLocalProfileFromAuthUser(user: {
   uid: string;
   displayName?: string | null;
@@ -75,8 +121,13 @@ export function upsertLocalProfileFromAuthUser(user: {
     fullName: user.displayName ?? stored?.fullName ?? "",
     email: user.email ?? stored?.email ?? "",
     friendsCount: stored?.friendsCount ?? 0,
-    interestedEventsCount: getLocalInterestIds().length,
+    interestedEventsCount: countSavedDemoEvents(),
     favoriteTechnoStyles: stored?.favoriteTechnoStyles ?? [],
+    favoriteVenues: stored?.favoriteVenues ?? [],
+    habitualSlot: stored?.habitualSlot ?? null,
+    onboardingCompleted: stored?.onboardingCompleted ?? false,
+    onboardingStep: stored?.onboardingStep ?? 0,
+    musicalDNA: stored?.musicalDNA ?? null,
   };
 
   if (typeof window !== "undefined") {
@@ -99,6 +150,58 @@ export function setLocalFavoriteTechnoStyles(styles: string[]): DemoProfileSnaps
           .filter((style) => style.length > 0)
       )
     ),
+  };
+  const hasDNASource = next.favoriteTechnoStyles.length > 0 || next.favoriteVenues.length > 0 || Boolean(next.habitualSlot);
+  next.musicalDNA = hasDNASource
+    ? buildMusicalDNA({
+        favoriteTechnoStyles: next.favoriteTechnoStyles,
+        favoriteVenues: next.favoriteVenues,
+        habitualSlot: next.habitualSlot ?? undefined,
+      })
+    : null;
+
+  window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(next));
+  return next;
+}
+
+export function setLocalOnboardingProfile(input: {
+  favoriteTechnoStyles: string[];
+  favoriteVenues: string[];
+  habitualSlot: HabitualSlot;
+  onboardingStep?: number;
+}): DemoProfileSnapshot | null {
+  const profile = getLocalProfile();
+  if (!profile || typeof window === "undefined") return profile;
+
+  const favoriteTechnoStyles = Array.from(
+    new Set(
+      input.favoriteTechnoStyles
+        .map((style) => style.trim())
+        .filter((style) => style.length > 0)
+    )
+  ).slice(0, 8);
+  const favoriteVenues = Array.from(
+    new Set(
+      input.favoriteVenues
+        .map((venue) => venue.trim())
+        .filter((venue) => venue.length > 0)
+    )
+  ).slice(0, 6);
+  const onboardingStep = typeof input.onboardingStep === "number" ? Math.max(0, Math.min(3, input.onboardingStep)) : 3;
+  const musicalDNA = buildMusicalDNA({
+    favoriteTechnoStyles,
+    favoriteVenues,
+    habitualSlot: input.habitualSlot,
+  });
+
+  const next: DemoProfileSnapshot = {
+    ...profile,
+    favoriteTechnoStyles,
+    favoriteVenues,
+    habitualSlot: input.habitualSlot,
+    onboardingCompleted: true,
+    onboardingStep,
+    musicalDNA,
   };
 
   window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(next));

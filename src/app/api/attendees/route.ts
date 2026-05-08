@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import {
   getEventInterestSummary,
+  setAttendanceStatus,
   setEventInterest,
 } from "@/lib/db/attendees";
 import { adminAuth } from "@/lib/firebase/admin";
@@ -11,10 +12,15 @@ export const revalidate = 0;
 export const fetchCache = "force-no-store";
 export const dynamic = "force-dynamic";
 
-const attendeeRequestSchema = z.object({
-  eventId: z.string().trim().min(1),
-  interested: z.boolean().optional(),
-});
+const attendeeRequestSchema = z
+  .object({
+    eventId: z.string().trim().min(1),
+    status: z.union([z.enum(["interested", "going"]), z.null()]).optional(),
+    interested: z.boolean().optional(),
+  })
+  .refine((data) => data.status !== undefined || data.interested !== undefined, {
+    message: "Indica status o interested.",
+  });
 
 function getBearerToken(request: NextRequest) {
   const authorization = request.headers.get("authorization");
@@ -68,17 +74,31 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const interested = body.data.interested ?? true;
-    const summary = await setEventInterest({
-      eventId: body.data.eventId,
-      userId: decodedToken.uid,
-      interested,
-      profile: {
-        displayName: decodedToken.name,
-        email: decodedToken.email,
-        photoURL: decodedToken.picture,
-      },
-    });
+    let summary;
+
+    if (body.data.status !== undefined) {
+      summary = await setAttendanceStatus({
+        eventId: body.data.eventId,
+        userId: decodedToken.uid,
+        status: body.data.status,
+        profile: {
+          displayName: decodedToken.name,
+          email: decodedToken.email,
+          photoURL: decodedToken.picture,
+        },
+      });
+    } else {
+      summary = await setEventInterest({
+        eventId: body.data.eventId,
+        userId: decodedToken.uid,
+        interested: body.data.interested ?? true,
+        profile: {
+          displayName: decodedToken.name,
+          email: decodedToken.email,
+          photoURL: decodedToken.picture,
+        },
+      });
+    }
 
     if (!summary) {
       return NextResponse.json(
@@ -106,6 +126,7 @@ export async function GET(request: NextRequest) {
   const raInterestedCountParam = request.nextUrl.searchParams
     .get("raInterestedCount")
     ?.trim();
+  const goingCountParam = request.nextUrl.searchParams.get("goingCount")?.trim();
   const interestedCount =
     interestedCountParam && /^\d+$/.test(interestedCountParam)
       ? Number.parseInt(interestedCountParam, 10)
@@ -113,6 +134,10 @@ export async function GET(request: NextRequest) {
   const raInterestedCount =
     raInterestedCountParam && /^\d+$/.test(raInterestedCountParam)
       ? Number.parseInt(raInterestedCountParam, 10)
+      : undefined;
+  const goingCount =
+    goingCountParam && /^\d+$/.test(goingCountParam)
+      ? Number.parseInt(goingCountParam, 10)
       : undefined;
 
   if (!eventId) {
@@ -141,7 +166,8 @@ export async function GET(request: NextRequest) {
       eventId,
       userId,
       interestedCount,
-      raInterestedCount
+      raInterestedCount,
+      goingCount
     );
 
     if (!summary) {

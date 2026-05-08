@@ -3,14 +3,18 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { Heart } from "lucide-react";
 
 import type { EventItem } from "@/lib/types";
 import { EventStyleBadge } from "@/components/event-style-badge";
 import { hoverLift, hoverReset } from "@/lib/animations";
 import { STYLE_DESCRIPTIONS } from "@/lib/ai/classify-techno-style";
+import { useEventInterest } from "@/hooks/use-event-interest";
+import { useSoftLoginGate } from "@/hooks/use-soft-login-gate";
 
 interface EventCardProps {
   event: EventItem;
+  useMockSource?: boolean;
 }
 
 function getStyleDescription(style: string): string {
@@ -21,7 +25,7 @@ function getStyleDescription(style: string): string {
   return "Subestilo techno con personalidad propia en ritmo, textura y energia.";
 }
 
-export function EventCard({ event }: EventCardProps) {
+export function EventCard({ event, useMockSource = false }: EventCardProps) {
   const cardRef = useRef<HTMLElement>(null);
   const frameRef = useRef<number | null>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -33,6 +37,14 @@ export function EventCard({ event }: EventCardProps) {
       !window.matchMedia("(pointer: coarse)").matches,
     []
   );
+  const { guardAction } = useSoftLoginGate();
+  const { user, interested, going, interestedCount, goingCount, isSaving, setAttendance } = useEventInterest({
+    eventId: event.id,
+    initialInterestedCount: event.interestedCount ?? 0,
+    initialRaInterestedCount: event.raInterestedCount ?? 0,
+    initialGoingCount: event.goingCount ?? 0,
+    useMockSource,
+  });
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -112,6 +124,21 @@ export function EventCard({ event }: EventCardProps) {
     setIsFlipped((current) => !current);
   };
 
+  const handleAttendanceClick = async (
+    clickEvent: MouseEvent<HTMLButtonElement>,
+    targetStatus: "interested" | "going"
+  ) => {
+    clickEvent.stopPropagation();
+    const currentStatus = going ? "going" : interested ? "interested" : null;
+    const nextStatus = user && currentStatus === targetStatus ? null : targetStatus;
+    await guardAction(
+      async () => {
+        await setAttendance(nextStatus);
+      },
+      { key: "event-interest", payload: { eventId: event.id } }
+    );
+  };
+
   return (
     <article
       ref={cardRef}
@@ -137,7 +164,7 @@ export function EventCard({ event }: EventCardProps) {
           transition: "opacity 200ms ease",
         }}
       />
-      <div className="relative min-h-[32rem]" style={{ transformStyle: "preserve-3d" }}>
+      <div className="relative min-h-[28rem] sm:min-h-[30rem]" style={{ transformStyle: "preserve-3d" }}>
         <div
           className="absolute inset-0 flex h-full flex-col"
           style={{
@@ -146,7 +173,7 @@ export function EventCard({ event }: EventCardProps) {
             transition: "transform 520ms cubic-bezier(0.2, 0.7, 0.2, 1)",
           }}
         >
-          <div className="relative mb-4 h-44 overflow-hidden rounded-2xl border border-[#00e5ff15] bg-[#040416]">
+          <div className="relative mb-4 h-40 overflow-hidden rounded-2xl border border-[#00e5ff15] bg-[#040416] sm:h-44">
             {!imgLoaded && <div className="skeleton absolute inset-0 bg-[#0d0d30]" />}
             {event.imageUrl ? (
               <Image
@@ -178,10 +205,10 @@ export function EventCard({ event }: EventCardProps) {
             </div>
           </div>
 
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
             <div className="min-w-0 space-y-1">
               <h2
-                className="truncate text-xl leading-tight font-black tracking-[-0.04em] text-white uppercase"
+                className="truncate text-lg leading-tight font-black tracking-[-0.04em] text-white uppercase sm:text-xl"
                 style={{ fontFamily: "var(--font-orbitron)" }}
               >
                 {event.title}
@@ -193,8 +220,8 @@ export function EventCard({ event }: EventCardProps) {
                 {event.venue || "Venue TBA"}
               </p>
             </div>
-            <div className="flex min-w-[9rem] flex-col items-end gap-2">
-              <div className="flex flex-wrap justify-end gap-1.5">
+            <div className="flex min-w-0 flex-col items-start gap-2 sm:min-w-[9rem] sm:items-end">
+              <div className="flex flex-wrap justify-start gap-1.5 sm:justify-end">
                 {styles.length === 0 ? (
                   <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#00e5ff8f]">
                     Sin estilo
@@ -210,8 +237,9 @@ export function EventCard({ event }: EventCardProps) {
               </div>
               <span className="hud-badge hud-badge-magenta">
                 <span className="inline-block h-1 w-1 animate-pulse rounded-full bg-[#ff00aa]" />
-                {event.totalInterestedCount ?? event.interestedCount ?? 0} interesados
+                {interestedCount} interesados
               </span>
+              <span className="hud-badge hud-badge-cyan">{goingCount} van</span>
             </div>
           </div>
 
@@ -221,6 +249,25 @@ export function EventCard({ event }: EventCardProps) {
               <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#00e5ff7f]">
                 click para ver mas
               </span>
+              <div className="ml-auto flex gap-2">
+                <button
+                  type="button"
+                  className={`cyber-btn px-3 py-1.5 text-[10px] ${going ? "cyber-btn-primary" : ""}`}
+                  onClick={(e) => void handleAttendanceClick(e, "going")}
+                  disabled={isSaving}
+                >
+                  Voy
+                </button>
+                <button
+                  type="button"
+                  className={`cyber-btn px-3 py-1.5 text-[10px] ${interested ? "cyber-btn-primary" : ""}`}
+                  onClick={(e) => void handleAttendanceClick(e, "interested")}
+                  disabled={isSaving}
+                >
+                  <Heart className={`h-3.5 w-3.5 ${interested ? "fill-current" : ""}`} aria-hidden="true" />
+                  Me interesa
+                </button>
+              </div>
             </div>
           </div>
 
@@ -325,14 +372,14 @@ export function EventCard({ event }: EventCardProps) {
             </div>
           </div>
 
-          <div className="mt-4 flex items-center justify-between">
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ff85]">
               click para volver
             </span>
-            <div className="flex gap-2">
+            <div className="flex w-full gap-2 sm:w-auto">
               <Link
                 href={`/events/${event.id}`}
-                className="cyber-btn px-3 py-1.5 text-[10px]"
+                className="cyber-btn flex-1 px-3 py-1.5 text-center text-[10px] sm:flex-none"
               >
                 Ver detalle
               </Link>
@@ -340,7 +387,7 @@ export function EventCard({ event }: EventCardProps) {
                 href={event.raLink}
                 target="_blank"
                 rel="noreferrer"
-                className="cyber-btn cyber-btn-primary px-3 py-1.5 text-[10px]"
+                className="cyber-btn cyber-btn-primary flex-1 px-3 py-1.5 text-center text-[10px] sm:flex-none"
               >
                 Comprar
               </a>

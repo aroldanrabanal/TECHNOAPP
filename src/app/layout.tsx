@@ -5,6 +5,7 @@ import "./globals.css";
 import { CyberBackground } from "@/components/cyber-background";
 import { CyberCursor } from "@/components/cyber-cursor";
 import { MainMenu } from "@/components/main-menu";
+import { SoftLoginGateProvider } from "@/hooks/use-soft-login-gate";
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
@@ -33,12 +34,14 @@ export default async function RootLayout({
       className={`${geistMono.variable} ${orbitron.variable} h-full antialiased`}
     >
       <body className="relative min-h-full flex flex-col">
-        <CyberBackground />
-        <CyberCursor />
-        <div className="relative z-10 flex min-h-full flex-col">
-          <MainMenu />
-          <div className="flex-1 pt-20">{children}</div>
-        </div>
+        <SoftLoginGateProvider>
+          <CyberBackground />
+          <CyberCursor />
+          <div className="relative z-10 flex min-h-full flex-col">
+            <MainMenu />
+            <div className="flex-1 pt-24 sm:pt-28">{children}</div>
+          </div>
+        </SoftLoginGateProvider>
       </body>
     </html>
   );

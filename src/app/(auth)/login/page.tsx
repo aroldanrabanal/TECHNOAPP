@@ -8,6 +8,9 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { GlitchText } from "@/components/glitch-text";
 import { AnimatedSection, HudReveal } from "@/components/animated-section";
+import { getClientAuth } from "@/lib/firebase/client";
+import { upsertLocalProfileFromAuthUser } from "@/lib/local-storage/demo-profile";
+import { isProfileLocalOnly } from "@/lib/runtime-flags";
 
 const TERMINAL_LINES = [
   "> INITIALIZING SECURE TUNNEL...",
@@ -16,12 +19,43 @@ const TERMINAL_LINES = [
   "> ACCESS TERMINAL READY",
 ];
 
+interface ProfileResponse {
+  ok: boolean;
+  profile?: {
+    onboardingCompleted?: boolean;
+  };
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const { signInWithGoogle, loading, user } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [terminalLines, setTerminalLines] = useState<string[]>([]);
   const btnRef = useRef<HTMLDivElement>(null);
+
+  const getDestinationAfterSignIn = async () => {
+    const currentUser = getClientAuth().currentUser;
+    if (!currentUser) return "/events";
+
+    if (isProfileLocalOnly) {
+      const profile = upsertLocalProfileFromAuthUser({
+        uid: currentUser.uid,
+        displayName: currentUser.displayName,
+        email: currentUser.email,
+        photoURL: currentUser.photoURL,
+      });
+      return profile.onboardingCompleted ? "/events" : "/onboarding";
+    }
+
+    const token = await currentUser.getIdToken();
+    const response = await fetch("/api/profile", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) return "/onboarding";
+
+    const data = (await response.json()) as ProfileResponse;
+    return data.profile?.onboardingCompleted ? "/events" : "/onboarding";
+  };
 
   /* Typewriter terminal boot sequence */
   useEffect(() => {
@@ -62,7 +96,8 @@ export default function LoginPage() {
     try {
       setError(null);
       await signInWithGoogle();
-      router.push("/events");
+      const destination = await getDestinationAfterSignIn();
+      router.push(destination);
     } catch {
       setError("No se pudo iniciar sesión con Google. Intenta de nuevo.");
     }

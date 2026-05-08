@@ -609,7 +609,7 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
       <section
         data-tone-section
         ref={heroRef}
-        className="relative h-screen overflow-hidden"
+        className="relative min-h-[92svh] overflow-hidden md:h-screen"
         style={{ perspective: "1200px" }}
       >
         <div className="absolute inset-0">
@@ -643,7 +643,7 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
           />
         </div>
 
-        <div ref={artifactWrapRef} className="pointer-events-none absolute inset-0">
+        <div ref={artifactWrapRef} className="pointer-events-none absolute inset-0 hidden md:block">
           <div
             data-artifact
             className="absolute top-[16%] left-[12%] h-28 w-28 rounded-full border"
@@ -716,9 +716,9 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
           />
         </div>
 
-        {verticalGrid([20, 38, 62, 80])}
+        <div className="hidden md:block">{verticalGrid([20, 38, 62, 80])}</div>
 
-        <div ref={introTextRef} className="absolute left-6 top-1/3 max-w-[140px]" style={{ opacity: 0 }}>
+        <div ref={introTextRef} className="absolute left-6 top-1/3 hidden max-w-[140px] md:block" style={{ opacity: 0 }}>
           <p className="font-mono text-[11px] leading-5 text-[#00e5ff55]">
             <span className="text-3xl leading-none font-black text-[#00e5ff]" style={{ fontFamily: "var(--font-orbitron)" }}>
               D
@@ -731,7 +731,7 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
           </p>
         </div>
 
-        <div ref={socialsRef} className="absolute bottom-32 left-6 flex flex-col gap-3" style={{ opacity: 0 }}>
+        <div ref={socialsRef} className="absolute bottom-32 left-6 hidden flex-col gap-3 md:flex" style={{ opacity: 0 }}>
           {["RA", "IG", "TW"].map((s) => (
             <span key={s} className="cursor-default font-mono text-[10px] text-[#00e5ff33] transition-colors hover:text-[#00e5ff]">
               {s}
@@ -739,7 +739,7 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
           ))}
         </div>
 
-        <div className="absolute inset-0 flex flex-col items-center justify-center px-4">
+        <div className="absolute inset-0 flex flex-col items-center justify-center px-4 py-10 sm:py-0">
           <p
             ref={heroKickerRef}
             className="mb-4 rounded-full border px-4 py-1 font-mono text-[10px] uppercase tracking-[0.22em] text-[#00e5ff]"
@@ -755,7 +755,7 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
             className="select-none text-center font-black leading-none tracking-[-0.04em] uppercase"
             style={{
               fontFamily: "var(--font-orbitron)",
-              fontSize: "clamp(4rem, 16vw, 14rem)",
+              fontSize: "clamp(2.8rem, 18vw, 14rem)",
               color: "white",
               textShadow: "0 0 80px rgba(0,229,255,0.3), 0 0 160px rgba(123,0,255,0.2)",
               opacity: 0,
@@ -775,7 +775,7 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
             REAL EN PRAGA EN UN SOLO FLUJO.
           </p>
 
-          <div ref={ctaCircleRef} className="relative mt-8 flex flex-wrap items-center justify-center gap-4" style={{ opacity: 0 }}>
+          <div ref={ctaCircleRef} className="relative mt-7 flex max-w-md flex-wrap items-center justify-center gap-3 sm:mt-8 sm:max-w-none sm:gap-4" style={{ opacity: 0 }}>
             <Link href="/events" className="cyber-btn cyber-btn-primary px-10 py-3 text-sm">
               Explorar Eventos
             </Link>
@@ -783,7 +783,7 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
               Crear Cuenta
             </Link>
             <div
-              className="flex h-24 w-24 flex-col items-center justify-center rounded-full border"
+              className="hidden h-24 w-24 flex-col items-center justify-center rounded-full border sm:flex"
               style={{
                 background: "rgba(255,255,255,0.95)",
                 borderColor: "rgba(0,229,255,0.3)",
@@ -801,7 +801,7 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
 
           <div
             data-reveal
-            className="mt-6 flex flex-wrap items-center justify-center gap-2 text-[10px] font-mono uppercase tracking-[0.18em] text-[#00e5ff88]"
+            className="mt-6 flex max-w-md flex-wrap items-center justify-center gap-2 text-[10px] font-mono uppercase tracking-[0.18em] text-[#00e5ff88] sm:max-w-none"
             style={{ opacity: 0 }}
           >
             <span className="hud-badge hud-badge-cyan">Eventos curados</span>
@@ -812,7 +812,7 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
 
         <div
           ref={scrollHintRef}
-          className="absolute right-6 bottom-8 flex flex-col items-center gap-2 rounded-xl border px-4 py-3"
+          className="absolute right-6 bottom-8 hidden flex-col items-center gap-2 rounded-xl border px-4 py-3 md:flex"
           style={{
             opacity: 0,
             borderColor: "rgba(0,229,255,0.25)",
@@ -832,9 +832,9 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
 
       <section
         data-tone-section
-        className="relative border-t border-[#00e5ff12] border-b border-[#00e5ff12] py-7"
+        className="relative border-t border-[#00e5ff12] border-b border-[#00e5ff12] py-6 sm:py-7"
       >
-        <div ref={trustStripRef} className="mx-auto grid max-w-screen-xl gap-4 px-6 md:grid-cols-4">
+        <div ref={trustStripRef} className="mx-auto grid max-w-screen-xl grid-cols-2 gap-3 px-4 sm:gap-4 sm:px-6 md:grid-cols-4">
           {[
             { label: "Eventos publicados", value: "120+" },
             { label: "Salas monitorizadas", value: "35" },
@@ -860,9 +860,9 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
         </div>
       </section>
 
-      <section data-tone-section className="relative overflow-hidden border-t border-[#00e5ff0f] py-20">
+      <section data-tone-section className="relative overflow-hidden border-t border-[#00e5ff0f] py-14 sm:py-20">
         {verticalGrid([33, 66])}
-        <div className="mx-auto max-w-screen-xl px-6">
+        <div className="mx-auto max-w-screen-xl px-4 sm:px-6">
           <div className="grid grid-cols-1 gap-0 divide-y divide-[#00e5ff0f] md:grid-cols-3 md:divide-y-0 md:divide-x">
             <div
               ref={col1Ref}
@@ -932,8 +932,8 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
         </div>
       </section>
 
-      <section data-tone-section className="relative overflow-hidden border-t border-[#00e5ff0f] py-24">
-        <div className="mx-auto max-w-screen-xl px-6">
+      <section data-tone-section className="relative overflow-hidden border-t border-[#00e5ff0f] py-16 sm:py-24">
+        <div className="mx-auto max-w-screen-xl px-4 sm:px-6">
           <div className="grid items-center gap-12 md:grid-cols-2">
             <div ref={statementRef} style={{ opacity: 0 }}>
               <span className="font-mono text-[11px] tracking-[0.3em] text-[#00e5ff33]">01</span>
@@ -981,9 +981,9 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
         </div>
       </section>
 
-      <section data-tone-section className="relative overflow-hidden border-t border-[#00e5ff0f] py-32">
+      <section data-tone-section className="relative overflow-hidden border-t border-[#00e5ff0f] py-20 sm:py-32">
         <div className="absolute inset-0 opacity-20" style={{ background: "radial-gradient(ellipse at 50% 100%, rgba(0,229,255,0.3) 0%, transparent 70%)" }} />
-        <div ref={phraseRef} className="mx-auto max-w-screen-xl px-6" style={{ opacity: 0 }}>
+        <div ref={phraseRef} className="mx-auto max-w-screen-xl px-4 sm:px-6" style={{ opacity: 0 }}>
           <h2
             className="font-black leading-[0.85] tracking-[-0.04em] uppercase"
             style={{ fontFamily: "var(--font-orbitron)", fontSize: "clamp(3rem, 9vw, 9rem)", color: "white" }}
@@ -997,11 +997,11 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
         </div>
       </section>
 
-      <section data-tone-section className="relative border-t border-[#00e5ff0f] py-20">
-        <div className="mx-auto max-w-screen-xl px-6">
+      <section data-tone-section className="relative border-t border-[#00e5ff0f] py-14 sm:py-20">
+        <div className="mx-auto max-w-screen-xl px-4 sm:px-6">
           <div
             data-reveal
-            className="mb-12 flex items-end justify-between gap-4"
+            className="mb-8 flex flex-col items-start justify-between gap-4 sm:mb-12 sm:flex-row sm:items-end"
             style={{ opacity: 0 }}
           >
             <div>
@@ -1032,7 +1032,7 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
               <Link
                 key={event.id}
                 href={`/events/${event.id}`}
-                className="group relative block h-72 overflow-hidden rounded-2xl"
+                className="group relative block h-64 overflow-hidden rounded-2xl sm:h-72"
                 style={{ opacity: 0 }}
                 data-preview-card
                 data-tilt-card
@@ -1083,7 +1083,7 @@ export function HomeClient({ previewEvents, hasQuotaFallback }: HomeClientProps)
       <footer className="border-t border-[#00e5ff0f] py-10">
         <div
           data-reveal
-          className="mx-auto flex max-w-screen-xl items-center justify-between px-6"
+          className="mx-auto flex max-w-screen-xl flex-col items-start justify-between gap-2 px-4 sm:flex-row sm:items-center sm:gap-0 sm:px-6"
           style={{ opacity: 0 }}
         >
           <span className="text-sm font-black text-[#00e5ff33]" style={{ fontFamily: "var(--font-orbitron)" }}>

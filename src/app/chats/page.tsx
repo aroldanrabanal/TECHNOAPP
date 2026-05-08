@@ -241,11 +241,11 @@ export default function ChatsPage() {
 
   return (
     <main className="relative min-h-screen">
-      <div className="mx-auto flex w-full max-w-screen-xl flex-col px-4 py-10 sm:px-6 lg:px-8">
-        <section className="relative overflow-hidden rounded-[2rem] border border-[#00e5ff28] px-6 py-8 sm:px-8">
+      <div className="mx-auto flex w-full max-w-screen-xl flex-col px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
+        <section className="relative overflow-hidden rounded-[2rem] border border-[#00e5ff28] px-4 py-7 sm:px-8">
           <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(120deg,rgba(0,229,255,0.08),transparent_45%,rgba(255,0,170,0.08))]" />
           <div className="relative">
-            <GlitchText as="h1" text="CHATS" className="text-4xl font-black sm:text-6xl" />
+            <GlitchText as="h1" text="CHATS" className="text-3xl font-black sm:text-6xl" />
             <p className="mt-3 max-w-2xl font-mono text-xs uppercase tracking-[0.18em] text-[#d4f9ffbe] sm:text-sm">
               Tu red en vivo: selecciona un amigo y abre la sala de conversacion.
             </p>
@@ -271,7 +271,7 @@ export default function ChatsPage() {
         ) : null}
 
         {!loading && user ? (
-          <section className="mt-8 grid gap-4 lg:grid-cols-[340px_1fr]">
+          <section className="mt-6 grid gap-4 lg:mt-8 lg:grid-cols-[340px_1fr]">
             <aside className="neon-panel rounded-2xl border border-[#00e5ff22] p-4">
               <h2 className="font-mono text-[11px] uppercase tracking-[0.24em] text-[#00e5ff9f]">
                 Tus amigos
@@ -336,7 +336,7 @@ export default function ChatsPage() {
               <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,0,170,0.13),transparent_55%)]" />
               <div className="relative">
                 {!selectedFriend ? (
-                  <div className="flex min-h-[420px] flex-col items-center justify-center rounded-xl border border-dashed border-[#00e5ff3a] bg-[#03142890] p-8 text-center">
+                  <div className="flex min-h-[320px] flex-col items-center justify-center rounded-xl border border-dashed border-[#00e5ff3a] bg-[#03142890] p-8 text-center sm:min-h-[420px]">
                     <MessageSquareText className="h-10 w-10 text-[#00e5ff8e]" />
                     <p className="mt-4 font-mono text-xs uppercase tracking-[0.16em] text-[#9deffd]">
                       Selecciona un amigo para abrir el chat.
@@ -368,7 +368,7 @@ export default function ChatsPage() {
                       </div>
                     </header>
 
-                    <div className="mt-4 min-h-[330px] space-y-3 rounded-xl border border-[#00e5ff2a] bg-[#020e1fb8] p-3">
+                    <div className="mt-4 max-h-[48vh] min-h-[280px] space-y-3 overflow-y-auto rounded-xl border border-[#00e5ff2a] bg-[#020e1fb8] p-3 sm:max-h-[52vh] sm:min-h-[330px]">
                       {loadingMessages && messages.length === 0 ? (
                         <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#9deffd]">
                           Cargando conversacion...

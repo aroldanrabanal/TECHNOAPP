@@ -12,6 +12,7 @@ export interface EventItem {
   id: string;
   title: string;
   date: string;
+  endDate?: string;
   venue: string;
   venueSlug?: string;
   description: string;
@@ -20,6 +21,8 @@ export interface EventItem {
   imageUrl?: string;
   raLink: string;
   interestedCount?: number;
+  /** Usuarios que marcaron "Voy" en la app */
+  goingCount?: number;
   raInterestedCount?: number;
   totalInterestedCount?: number;
   createdAt?: string;

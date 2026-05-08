@@ -252,15 +252,15 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
         />
       </div>
 
-      <div className="mx-auto max-w-screen-xl px-4 py-8 sm:px-6 lg:px-8">
-        <AnimatedSection className="events-hero-shell relative overflow-hidden rounded-[2rem] border border-[#00e5ff1f] px-6 py-8 sm:px-8 sm:py-10">
+      <div className="mx-auto max-w-screen-xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <AnimatedSection className="events-hero-shell relative overflow-hidden rounded-[2rem] border border-[#00e5ff1f] px-4 py-7 sm:px-8 sm:py-10">
           <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(115deg,rgba(0,229,255,0.08),transparent_45%,rgba(255,0,170,0.08))]" />
           <div className="relative grid gap-8 lg:grid-cols-[1.2fr_auto] lg:items-end">
             <div>
               <p className="events-hero-kicker font-mono text-[11px] uppercase tracking-[0.28em] text-[#00e5ff8c]">
                 Prague underground selection
               </p>
-              <GlitchText as="h1" text="EVENTOS" className="mt-2 text-5xl font-black sm:text-7xl" />
+              <GlitchText as="h1" text="EVENTOS" className="mt-2 text-4xl font-black sm:text-7xl" />
               <NeonDivider className="mt-4 max-w-md" />
               <p className="events-hero-copy mt-5 max-w-2xl font-mono text-xs uppercase tracking-[0.17em] text-[#d7fbffba] sm:text-sm">
                 Curacion rave en tiempo real: abre una noche, filtra por sala o estilo y entra
@@ -316,20 +316,20 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
           </section>
         </AnimatedSection>
 
-        <div className="mt-8 grid gap-7 lg:grid-cols-[320px_1fr] xl:gap-10">
-          <aside className="space-y-4">
-            <div className="hidden lg:block">
-              <Suspense fallback={null}>
-                <FilterBar
-                  venues={venues.map((venue) => ({ slug: venue.slug, name: venue.name }))}
-                  styles={styles}
-                  selectedVenues={selectedVenues}
-                  selectedStyles={selectedStyles}
-                  selectedFrom={selectedFrom}
-                />
-              </Suspense>
-            </div>
+        <div className="mt-6">
+          <Suspense fallback={null}>
+            <FilterBar
+              venues={venues.map((venue) => ({ slug: venue.slug, name: venue.name }))}
+              styles={styles}
+              selectedVenues={selectedVenues}
+              selectedStyles={selectedStyles}
+              selectedFrom={selectedFrom}
+            />
+          </Suspense>
+        </div>
 
+        <div className="mt-6 grid gap-6 lg:mt-8 lg:grid-cols-[320px_1fr] xl:gap-10">
+          <aside className="space-y-4">
             <div className="neon-panel hidden rounded-3xl p-5 lg:block">
               <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ff80]">
                 Radar operativo
@@ -378,18 +378,6 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
           </aside>
 
           <section className="min-w-0">
-            <div className="mb-5 lg:hidden">
-              <Suspense fallback={null}>
-                <FilterBar
-                  venues={venues.map((venue) => ({ slug: venue.slug, name: venue.name }))}
-                  styles={styles}
-                  selectedVenues={selectedVenues}
-                  selectedStyles={selectedStyles}
-                  selectedFrom={selectedFrom}
-                />
-              </Suspense>
-            </div>
-
             {pagedEvents.length === 0 ? (
               <AnimatedSection delay={200}>
                 <div className="neon-panel rounded-3xl p-7">
@@ -407,7 +395,7 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
                       <Link
                         key={`featured-${event.id}`}
                         href={`/events/${event.id}`}
-                        className="group relative block h-72 overflow-hidden rounded-3xl border border-[#00e5ff26]"
+                        className="group relative block h-64 overflow-hidden rounded-3xl border border-[#00e5ff26] sm:h-72"
                       >
                         {event.imageUrl ? (
                           <Image
@@ -487,7 +475,7 @@ export default async function EventsPage({ searchParams }: EventsPageProps) {
                     </div>
                   }
                 >
-                  <EventsGrid events={pagedEvents} />
+                  <EventsGrid events={pagedEvents} useMockSource={useMocks || hasMockFallback} />
                 </Suspense>
 
                 <div className="neon-panel rounded-2xl p-4">

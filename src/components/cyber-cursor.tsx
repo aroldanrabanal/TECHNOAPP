@@ -1,13 +1,27 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function CyberCursor() {
+  const [isEnabled, setIsEnabled] = useState(false);
   const dotRef = useRef<HTMLDivElement>(null);
   const ringRef = useRef<HTMLDivElement>(null);
   const crossRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    const media = window.matchMedia("(pointer: coarse)");
+    const updateEnabled = () => setIsEnabled(!media.matches);
+    updateEnabled();
+    media.addEventListener("change", updateEnabled);
+    return () => media.removeEventListener("change", updateEnabled);
+  }, []);
+
+  useEffect(() => {
+    if (!isEnabled) {
+      document.documentElement.classList.remove("has-cyber-cursor");
+      return;
+    }
+
     document.documentElement.classList.add("has-cyber-cursor");
 
     let mx = 0;
@@ -46,7 +60,11 @@ export function CyberCursor() {
       window.removeEventListener("mousemove", onMove);
       cancelAnimationFrame(raf);
     };
-  }, []);
+  }, [isEnabled]);
+
+  if (!isEnabled) {
+    return null;
+  }
 
   return (
     <>

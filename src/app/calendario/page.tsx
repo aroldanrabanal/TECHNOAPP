@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { es } from "date-fns/locale";
 import Link from "next/link";
 
@@ -24,6 +24,10 @@ function toDateKey(dateLike: string | Date): string {
 
 function dateFromKey(dateKey: string): Date {
   return new Date(`${dateKey}T12:00:00`);
+}
+
+function getTodayInPrague(): Date {
+  return dateFromKey(toDateKey(new Date()));
 }
 
 function formatDayTitle(date: Date): string {
@@ -130,9 +134,43 @@ export default function CalendarioPage() {
     [eventsByDay]
   );
 
-  const [selectedDate, setSelectedDate] = useState<Date>(
-    interestedDays[0] ?? new Date()
-  );
+  const today = useMemo(() => getTodayInPrague(), []);
+  const todayKey = toDateKey(today);
+
+  const [displayedMonth, setDisplayedMonth] = useState<Date>(today);
+  const [selectedDate, setSelectedDate] = useState<Date>(today);
+  const didAutoSelectRef = useRef(false);
+
+  useEffect(() => {
+    if (didAutoSelectRef.current) {
+      return;
+    }
+    if (eventsByDay.size === 0) {
+      return;
+    }
+
+    didAutoSelectRef.current = true;
+
+    if (eventsByDay.has(todayKey)) {
+      return;
+    }
+
+    const nextKey = Array.from(eventsByDay.keys())
+      .filter((key) => key >= todayKey)
+      .sort()[0];
+
+    if (nextKey) {
+      setSelectedDate(dateFromKey(nextKey));
+    }
+  }, [eventsByDay, todayKey]);
+
+  const daysInDisplayedMonth = useMemo(() => {
+    const year = displayedMonth.getFullYear();
+    const month = displayedMonth.getMonth();
+    return interestedDays.filter(
+      (day) => day.getFullYear() === year && day.getMonth() === month
+    );
+  }, [interestedDays, displayedMonth]);
 
   const selectedDateKey = toDateKey(selectedDate);
   const selectedEvents = eventsByDay.get(selectedDateKey) ?? [];
@@ -168,7 +206,7 @@ export default function CalendarioPage() {
               <div className="rounded-xl border border-[#00e5ff22] bg-[#05051bbd] p-3 text-center">
                 <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#00e5ff88]">Dias activos</p>
                 <p className="mt-1 text-2xl font-black text-white" style={{ fontFamily: "var(--font-orbitron)" }}>
-                  {interestedDays.length}
+                  {daysInDisplayedMonth.length}
                 </p>
               </div>
               <div className="rounded-xl border border-[#00e5ff22] bg-[#05051bbd] p-3 text-center">
@@ -190,6 +228,8 @@ export default function CalendarioPage() {
               captionLayout="dropdown"
               startMonth={new Date(new Date().getFullYear() - 1, 0)}
               endMonth={new Date(new Date().getFullYear() + 1, 11)}
+              month={displayedMonth}
+              onMonthChange={setDisplayedMonth}
               selected={selectedDate}
               onSelect={(date) => {
                 if (date) setSelectedDate(date);
@@ -198,6 +238,8 @@ export default function CalendarioPage() {
               modifiersClassNames={{
                 interested:
                   "relative font-black text-[#ffe8fb] bg-[#ff00aa2e] border border-[#ff00aa70] shadow-[0_0_0_1px_rgba(255,0,170,0.34),0_0_24px_rgba(255,0,170,0.22)] after:absolute after:bottom-1.5 after:left-1/2 after:h-1.5 after:w-1.5 after:-translate-x-1/2 after:rounded-full after:bg-[#ff00aa]",
+                today:
+                  "relative font-black text-[#d9f8ff] ring-2 ring-[#00e5ff] ring-offset-2 ring-offset-[#040419] rounded-(--cell-radius)",
               }}
               className="mx-auto"
             />
@@ -215,6 +257,25 @@ export default function CalendarioPage() {
                 {selectedEvents.length} en agenda
               </span>
             </div>
+
+            {!loading && user && !loadingEvents && !eventsError && daysInDisplayedMonth.length === 0 ? (
+              <div className="neon-panel mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
+                <p className="font-mono text-sm text-[#00e5ff88]">
+                  No hay eventos este mes — mira el siguiente
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDisplayedMonth(
+                      new Date(displayedMonth.getFullYear(), displayedMonth.getMonth() + 1, 1)
+                    )
+                  }
+                  className="cyber-btn text-[10px]"
+                >
+                  Ir al siguiente mes
+                </button>
+              </div>
+            ) : null}
 
             {!loading && !user ? (
               <p className="neon-panel rounded-xl p-4 font-mono text-sm text-[#00e5ff88]">

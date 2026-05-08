@@ -8,9 +8,10 @@ import { staggerFadeUp } from "@/lib/animations";
 
 interface EventsGridProps {
   events: EventItem[];
+  useMockSource?: boolean;
 }
 
-export function EventsGrid({ events }: EventsGridProps) {
+export function EventsGrid({ events, useMockSource = false }: EventsGridProps) {
   const gridRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -37,7 +38,7 @@ export function EventsGrid({ events }: EventsGridProps) {
       className="grid gap-4 sm:grid-cols-2"
     >
       {events.map((event) => (
-        <EventCard key={event.id} event={event} />
+        <EventCard key={event.id} event={event} useMockSource={useMockSource} />
       ))}
     </div>
   );

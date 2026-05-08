@@ -21,8 +21,8 @@ export function AdminShell({
   const pathname = usePathname();
 
   return (
-    <div className="mx-auto max-w-screen-xl px-4 py-8 sm:px-6 lg:px-8">
-      <section className="relative overflow-hidden rounded-[2rem] border border-[#00e5ff29] px-6 py-7">
+    <div className="mx-auto max-w-screen-xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <section className="relative overflow-hidden rounded-[2rem] border border-[#00e5ff29] px-4 py-6 sm:px-6 sm:py-7">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0"
@@ -31,7 +31,7 @@ export function AdminShell({
               "linear-gradient(120deg, rgba(0,229,255,0.1), transparent 38%, rgba(255,0,170,0.12))",
           }}
         />
-        <div className="relative flex flex-wrap items-end justify-between gap-4">
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-[#00e5ff9a]">
               Panel de administracion
@@ -47,7 +47,7 @@ export function AdminShell({
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
             {adminNavItems.map((item) => {
               const isActive =
                 item.href === "/admin"
@@ -58,7 +58,7 @@ export function AdminShell({
                 <Link
                   key={item.href}
                   href={item.href}
-                  className="rounded-full border px-4 py-2 font-mono text-[10px] uppercase tracking-[0.16em] transition"
+                  className="min-h-10 rounded-full border px-4 py-2 font-mono text-[10px] uppercase tracking-[0.16em] transition"
                   style={
                     isActive
                       ? {
